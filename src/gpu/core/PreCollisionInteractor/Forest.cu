@@ -29,10 +29,11 @@
 //! \addtogroup gpu_PreCollisionInteractor PreCollisionInteractor
 //! \ingroup gpu_core core
 //! \{
-//! \author Mohammad Mehdi Mohammadi
+//! \author Mohammad Mehdi Mohammadi & Jean Bastin
 //======================================================================================
 #include "Forest.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cuda.h>
 #include <cuda_runtime.h>
@@ -44,12 +45,10 @@
 #include <logger/Logger.h>
 
 #include "Cuda/CudaMemoryManager.h"
-#include "Cuda/CudaStreamManager.h"
 #include "DataStructureInitializer/GridProvider.h"
 #include "Parameter/Parameter.h"
-#include "Utilities/GeometryUtils.h"
-#include "Utilities/KernelUtilities.h"
 #include "cuda_helper/CudaIndexCalculation.h"
+#include <basics/geometry3d/GbSpatialData3D.h>
 
 using namespace vf::basics::constant;
 namespace vf::gpu {
@@ -157,17 +156,11 @@ void Forest::initForestIndices()
 {
     std::vector<uint> forestIndices;
 
-    std::vector<real> maxCoordX = para->getMaxCoordX();
-    std::vector<real> maxCoordY = para->getMaxCoordY();
-    std::vector<real> minCoordX = para->getMinCoordX();
-    std::vector<real> minCoordY = para->getMinCoordY();
-    const real spatialResolution = para->getLengthRatio();
-
-    for (uint index = 1u; index < para->getParH(level)->numberOfNodes; ++index) {
-        const bool withinX = (para->getParH(level)->coordinateX[index] > (minCoordX[0] + c2o1) *spatialResolution) &&
-                             (para->getParH(level)->coordinateX[index] <= (maxCoordX[0] - c2o1) * spatialResolution);
-        const bool withinY = (para->getParH(level)->coordinateY[index] > (minCoordY[0] + c2o1) *spatialResolution) &&
-                             (para->getParH(level)->coordinateY[index] <= (maxCoordY[0] - c2o1) * spatialResolution);
+    for (uint index = 1u; index < para->getParH(level)->numberOfNodes; index++) {
+        const bool withinX = (para->getParH(level)->coordinateX[index] >= (minXForest)) &&
+                             (para->getParH(level)->coordinateX[index] <= (maxXForest ));
+        const bool withinY = (para->getParH(level)->coordinateY[index] >= (minYForest)) &&
+                             (para->getParH(level)->coordinateY[index] <= (maxYForest));
         const bool withinZ =
             (para->getParH(level)->coordinateZ[index] > c0o1) && (para->getParH(level)->coordinateZ[index] <= height);
 
@@ -196,12 +189,12 @@ void Forest::initLeafAreaDensity()
         const real dz = this->height / nSteps;
         real integralShape = c0o1;
 
-        for(int i=0; i<nSteps; ++i)
+        for(int i=0; i<nSteps; i++)
         {
             const real z = i * dz;
             const real nVal = (z < maxHeightLeafAreaDensity) ? c6o1 : c1o2;
-            const real shape = powf((this->height - maxHeightLeafAreaDensity)/(this->height - z), nVal) *
-                               expf(nVal * (c1o1 - (this->height - maxHeightLeafAreaDensity)/(this->height - z)));
+            const real shape = std::pow((this->height - maxHeightLeafAreaDensity)/(this->height - z), nVal) *
+                            std::exp(nVal * (c1o1 - (this->height - maxHeightLeafAreaDensity)/(this->height - z)));
             integralShape += shape * dz;
         }
 
@@ -212,6 +205,16 @@ void Forest::initLeafAreaDensity()
     {
         const uint gridIndex = this->forestIndicesH[i];
         const real z = para->getParH(this->level)->coordinateZ[gridIndex];
+
+        if (i % (this->numberOfIndices / 100) == 0)
+            {
+                int progress = static_cast<int>(100.0 * i / this->numberOfIndices);
+                std::cout << "\rProgress: " << progress << "%" << std::flush;
+            }
+
+        real3 gridPoint = { para->getParH(level)->coordinateX[gridIndex],
+            para->getParH(level)->coordinateY[gridIndex],
+            para->getParH(level)->coordinateZ[gridIndex] };
         
         real variableLeafAreaDensity = c0o1;
 
@@ -222,8 +225,8 @@ void Forest::initLeafAreaDensity()
                 const real variableLeafAreaDensityExponent = (z < maxHeightLeafAreaDensity) ? c6o1 : c1o2;
 
                 variableLeafAreaDensity = maxLeafAreaDensity *
-                                         powf((this->height - maxHeightLeafAreaDensity)/(this->height - z), variableLeafAreaDensityExponent) *
-                                         expf(variableLeafAreaDensityExponent * (c1o1 - (this->height - maxHeightLeafAreaDensity)/(this->height - z)));
+                                        std::pow((this->height - maxHeightLeafAreaDensity)/(this->height - z), variableLeafAreaDensityExponent) *
+                                        std::exp(variableLeafAreaDensityExponent * (c1o1 - (this->height - maxHeightLeafAreaDensity)/(this->height - z)));
             } break;
             case PlantAreaDensityFunction::BottomHeavy:
                 variableLeafAreaDensity = c2o1 * (this->plantAreaIndex / (this->height * this->height)) * (this->height - z);
@@ -231,15 +234,25 @@ void Forest::initLeafAreaDensity()
             case PlantAreaDensityFunction::Flat:
                 variableLeafAreaDensity = this->plantAreaIndex / this->height;
                 break;
+            case PlantAreaDensityFunction::Heterogeneous:
+                variableLeafAreaDensity = this->heterogeneousPlantAreaDensityMap->interpolateToPoint(gridPoint);
+                break;
         }
 
         leafAreaDensity.push_back(variableLeafAreaDensity);
+
     }
+    std::cout << "\rProgress: 100%\n";
 
-        cudaMemoryManager->cudaAllocLeafAreaDensity(this);
+    cudaMemoryManager->cudaAllocLeafAreaDensity(this);
+    std::copy(leafAreaDensity.begin(), leafAreaDensity.end(),this->leafAreaDensityH);
 
-        std::copy(leafAreaDensity.begin(), leafAreaDensity.end(), this->leafAreaDensityH);
-        cudaMemoryManager->cudaCopyLeafAreaDensityHtoD(this);
+    cudaMemoryManager->cudaCopyLeafAreaDensityHtoD(this);
+
+    if (this->writeLeafAreaDensityOutput)
+    {
+        this->writeLeafAreaDensityToFile();
+    }
 }
 
 void Forest::initForestVelocities()
@@ -265,6 +278,45 @@ void Forest::getTaggedFluidNodes(GridProvider* gridProvider)
     std::vector<uint> indicesInBox(this->forestIndicesH, this->forestIndicesH + this->numberOfIndices);
     gridProvider->tagFluidNodeIndices(indicesInBox, CollisionTemplate::AllFeatures, this->level);
 }
+
+void Forest::writeLeafAreaDensityToFile()
+{
+    std::vector<UbTupleFloat3> nodes;
+    std::vector<std::string> dataNames;
+    std::vector<std::vector<double>> nodeData;
+
+    nodes.reserve(this->numberOfIndices);
+
+    nodeData.emplace_back();
+    nodeData[0].reserve(this->numberOfIndices);
+
+    for (uint i = 0; i < this->numberOfIndices; i++)
+    {
+        const uint gridIndex = this->forestIndicesH[i];
+
+        const real x = para->getParH(this->level)->coordinateX[gridIndex];
+        const real y = para->getParH(this->level)->coordinateY[gridIndex];
+        const real z = para->getParH(this->level)->coordinateZ[gridIndex];
+
+        nodes.emplace_back(
+            static_cast<float>(x),
+            static_cast<float>(y),
+            static_cast<float>(z));
+
+        nodeData[0].push_back(
+            static_cast<double>(this->leafAreaDensityH[i]));
+    }
+
+    dataNames.push_back("leafAreaDensity");
+
+    WbWriterVtkXmlBinary::getInstance()->writeNodesWithNodeData(
+        "leafAreaDensity",
+        nodes,
+        dataNames,
+        nodeData);
+    VF_LOG_INFO("Saved leafAreaDensity.bin.vtu with {} entries", this->numberOfIndices);
+}
+
 }
 
 //! \}

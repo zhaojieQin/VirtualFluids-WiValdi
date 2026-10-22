@@ -32,38 +32,41 @@
 #ifndef FOREST_H
 #define FOREST_H
 
-#include "Parameter/Parameter.h"
 #include "PreCollisionInteractor/PreCollisionInteractor.h"
 #include <basics/DataTypes.h>
 #include <basics/constants/NumericConstants.h>
-#include <stdexcept>
+
+template<typename T> class GbSpatialData3D;
 
 namespace vf::gpu {
 class GridProvider;
+class Parameter;
 
 enum class PlantAreaDensityFunction {
     Flat,
     BottomHeavy,
-    TopHeavy
+    TopHeavy,
+    Heterogeneous
 };
 
 class Forest : public PreCollisionInteractor
 {
 public:
-    Forest(SPtr<Parameter> para, SPtr<CudaMemoryManager> cudaMemoryManager, real height, real dragCoefficient,
-            real plantAreaIndex, int level, PlantAreaDensityFunction plantAreaDensityFunction)
+    Forest(SPtr<Parameter> para, SPtr<CudaMemoryManager> cudaMemoryManager, real minXForest, real maxXForest, real minYForest, real maxYForest, real height, real dragCoefficient,
+            real plantAreaIndex, int level, PlantAreaDensityFunction plantAreaDensityFunction, std::shared_ptr<GbSpatialData3D<real>> heterogeneousPlantAreaDensityMap = nullptr, bool writeLeafAreaDensityOutput = false)
         : PreCollisionInteractor(para, cudaMemoryManager),
+          minXForest(minXForest),
+          maxXForest(maxXForest),
+          minYForest(minYForest),
+          maxYForest(maxYForest),
           height(height),
           dragCoefficient(dragCoefficient),
           plantAreaIndex(plantAreaIndex),
           level(level),
           plantAreaDensityFunction(plantAreaDensityFunction),
-          leafAreaDensityH(nullptr),
-          leafAreaDensityD(nullptr)
-    {
-        // if (level > para->getMaxLevel())
-        //     throw std::runtime_error("specified level does not exist.");
-    }
+          heterogeneousPlantAreaDensityMap(heterogeneousPlantAreaDensityMap),
+          writeLeafAreaDensityOutput(writeLeafAreaDensityOutput)
+    {}
 
     ~Forest() override;
     void init() override;
@@ -79,6 +82,7 @@ private:
     void initForestIndices();
     void initForestVelocities();
     void initLeafAreaDensity();
+    void writeLeafAreaDensityToFile();
 
 public:
     uint* forestIndicesH;
@@ -86,15 +90,21 @@ public:
     real* forestVelocitiesXPreviousTimestepD;
     real* forestVelocitiesYPreviousTimestepD;
     real* forestVelocitiesZPreviousTimestepD;
-    real* leafAreaDensityH;
-    real* leafAreaDensityD;
+    real* leafAreaDensityH{};
+    real* leafAreaDensityD{};
 
 protected:
+    const real minXForest;
+    const real maxXForest;
+    const real minYForest;
+    const real maxYForest;
     const real height;
     const real dragCoefficient;
     const real plantAreaIndex;
     const int level;
     PlantAreaDensityFunction plantAreaDensityFunction;
+    std::shared_ptr<GbSpatialData3D<real>> heterogeneousPlantAreaDensityMap;
+    const bool writeLeafAreaDensityOutput;
     uint numberOfIndices{0};
     real forceRatio;
 };

@@ -525,6 +525,7 @@ public:
     void setRecvProcessNeighborsAfterFtoCX(int numberOfNodes, int level, int arrayIndex);
     void setRecvProcessNeighborsAfterFtoCY(int numberOfNodes, int level, int arrayIndex);
     void setRecvProcessNeighborsAfterFtoCZ(int numberOfNodes, int level, int arrayIndex);
+
     // Kernel
     void configureMainKernel(std::string kernel);
     void setMultiKernelOn(bool isOn);
@@ -722,6 +723,7 @@ public:
     bool getIsNeighborY();
     bool getIsNeighborZ();
     real getOutflowPressureCorrectionFactor();
+    
     // Kernel
     std::string getMainKernel() const;
     bool getMultiKernelOn();

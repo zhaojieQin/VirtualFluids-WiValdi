@@ -74,6 +74,7 @@
 #include "gpu/core/TurbulenceModels/TurbulenceModelFactory.h"
 #include "grid/Grid.h"
 #include "grid/GridDimensions.h"
+#include "utils.h"
 
 using namespace vf::basics::constant;
 using namespace vf::gpu;
@@ -115,17 +116,39 @@ void run(const vf::basics::ConfigurationFile& config)
     const real forestHeight = config.getValue("ForestHeight", c21o1);
     const real forestDragCoefficient = config.getValue("ForestDragCoefficient", c0o1);
     const real plantAreaIndex = config.getValue("PlantAreaIndex", c3o1);
+    const bool writeLeafAreaDensityOutput = config.getValue("WriteLeafAreaDensityOutput", false);
+    real minXForest = config.getValue("MinXForest", c0o1);
+    real maxXForest = config.getValue("MaxXForest", c100o1);
+    real minYForest = config.getValue("MinYForest", c0o1);
+    real maxYForest = config.getValue("MaxYForest", c100o1);
 
+    std::shared_ptr<GbSpatialData3D<real>> heterogenousForestPlantAreaDensityMap;
     std::string plantAreaDensityFunctionMap = config.getValue<std::string>("PlantAreaDensityFunction", "Flat");
-
     PlantAreaDensityFunction plantAreaDensityFunction;
 
-    if (plantAreaDensityFunctionMap == "BottomHeavy")
-        plantAreaDensityFunction = PlantAreaDensityFunction::BottomHeavy;
-    else if (plantAreaDensityFunctionMap == "TopHeavy")
-        plantAreaDensityFunction = PlantAreaDensityFunction::TopHeavy;
+    if (useForest) {
+        if (plantAreaDensityFunctionMap == "BottomHeavy") {
+            plantAreaDensityFunction = PlantAreaDensityFunction::BottomHeavy;
+            VF_LOG_INFO("PlantAreaDensityFunction = BottomHeavy");
+        } 
+        else if (plantAreaDensityFunctionMap == "TopHeavy") {
+            plantAreaDensityFunction = PlantAreaDensityFunction::TopHeavy;
+            VF_LOG_INFO("PlantAreaDensityFunction = TopHeavy");
+        } 
+        else if (plantAreaDensityFunctionMap == "Heterogeneous") {
+            plantAreaDensityFunction = PlantAreaDensityFunction::Heterogeneous;
+            std::string heterogeneousForestFile = config.getValue<std::string>("HeterogeneousForestFile");
+            readHeterogeneousPlantAreaDensityFile(heterogeneousForestFile, heterogenousForestPlantAreaDensityMap, minXForest, maxXForest, minYForest, maxYForest);
+            VF_LOG_INFO("PlantAreaDensityFunction = Heterogeneous");
+        } 
+        else {
+            plantAreaDensityFunction = PlantAreaDensityFunction::Flat;
+            VF_LOG_INFO("PlantAreaDensityFunction = Flat");
+        }
+        VF_LOG_INFO("Forest domain: X Range [{}; {}], Y Range [{}; {}]", minXForest, maxXForest, minYForest, maxYForest);
+    } 
     else
-        plantAreaDensityFunction = PlantAreaDensityFunction::Flat;
+        VF_LOG_INFO("Forest model is disabled.");
 
     const bool useDistributionsForPrecursor = config.getValue<bool>("UseDistributions", false);
     std::string precursorDirectory = config.getValue<std::string>("PrecursorDirectory", "precursor/");
@@ -141,15 +164,15 @@ void run(const vf::basics::ConfigurationFile& config)
     const bool useRefinement = config.getValue<bool>("UseRefinement", false);
 
     // all in s
-    const float timeStartOut = config.getValue<real>("tStartOut");
-    const float timeOut = config.getValue<real>("tOut");
-    const float timeEnd = config.getValue<real>("tEnd");
+    const real timeStartOut = config.getValue<real>("tStartOut");
+    const real timeOut = config.getValue<real>("tOut");
+    const real timeEnd = config.getValue<real>("tEnd");
 
-    const float timeStartAveraging = config.getValue<real>("tStartAveraging");
-    const float timeStartTemporalAveraging = config.getValue<real>("tStartTmpAveraging");
-    const float timeAveraging = config.getValue<real>("tAveraging");
-    const float timeStartOutProbe = config.getValue<real>("tStartOutProbe");
-    const float timeOutProbe = config.getValue<real>("tOutProbe");
+    const real timeStartAveraging = config.getValue<real>("tStartAveraging");
+    const real timeStartTemporalAveraging = config.getValue<real>("tStartTmpAveraging");
+    const real timeAveraging = config.getValue<real>("tAveraging");
+    const real timeStartOutProbe = config.getValue<real>("tStartOutProbe");
+    const real timeOutProbe = config.getValue<real>("tOutProbe");
 
     //////////////////////////////////////////////////////////////////////////
     // compute parameters in lattice units
@@ -266,31 +289,32 @@ void run(const vf::basics::ConfigurationFile& config)
     bcFactory.setStressBoundaryCondition(BoundaryConditionFactory::StressBC::StressBounceBackWithPressureCompressible);
     bcFactory.setSlipBoundaryCondition(BoundaryConditionFactory::SlipBC::SlipTurbulentViscosityCompressible);
     bcFactory.setPressureBoundaryCondition(BoundaryConditionFactory::PressureBC::OutflowNonReflective);
-    if (useDistributionsForPrecursor) {
+    if (useDistributionsForPrecursor)
         bcFactory.setPrecursorBoundaryCondition(BoundaryConditionFactory::PrecursorBC::PrecursorDistributions);
-    } else {
+    else
         bcFactory.setPrecursorBoundaryCondition(BoundaryConditionFactory::PrecursorBC::PrecursorNonReflectiveCompressible);
-    }
 
     auto cudaMemoryManager = std::make_shared<CudaMemoryManager>(para);
 
     if (useCoriolisForce) {
         para->setIsBodyForce(true);
         para->setAllNodesAllFeatures(true);
-        auto coriolisForce = std::make_shared<CoriolisForce>(
-            para, cudaMemoryManager, geostrophicWindSpeed * std::cos(geostrophicWindDirection),
-            geostrophicWindDirection * std::sin(geostrophicWindDirection), coriolisParameter);
+        auto coriolisForce = std::make_shared<CoriolisForce>(para, cudaMemoryManager, geostrophicWindSpeed*std::cos(geostrophicWindDirection),
+                                                             geostrophicWindSpeed*std::sin(geostrophicWindDirection), coriolisParameter);
         para->addInteractor(coriolisForce);
     }
 
     if (useForest) {
         para->setIsBodyForce(true);
-        SPtr<Forest> forest = std::make_shared<Forest>(para, cudaMemoryManager, forestHeight, forestDragCoefficient,
-                                                       plantAreaIndex, 0, plantAreaDensityFunction);
+        SPtr<Forest> forest = std::make_shared<Forest>(
+            para, cudaMemoryManager, minXForest, maxXForest, minYForest, maxYForest, forestHeight, forestDragCoefficient,
+            plantAreaIndex, 0, plantAreaDensityFunction, heterogenousForestPlantAreaDensityMap, writeLeafAreaDensityOutput);
         para->addInteractor(forest);
         if (useRefinement) {
-            SPtr<Forest> forestOne = std::make_shared<Forest>(para, cudaMemoryManager, forestHeight, forestDragCoefficient,
-                                                              plantAreaIndex, 1, plantAreaDensityFunction);
+            SPtr<Forest> forestOne =
+                std::make_shared<Forest>(para, cudaMemoryManager, minXForest, maxXForest, minYForest, maxYForest,
+                                         forestHeight, forestDragCoefficient, plantAreaIndex, 1, plantAreaDensityFunction,
+                                         heterogenousForestPlantAreaDensityMap, writeLeafAreaDensityOutput);
             para->addInteractor(forestOne);
         }
     }

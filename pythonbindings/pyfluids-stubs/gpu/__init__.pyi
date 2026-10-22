@@ -257,17 +257,24 @@ class  PlantAreaDensityFunction(Enum):
     Flat = ...
     BottomHeavy = ...
     TopHeavy = ...
+    Heterogeneous = ...
 
 class Forest(PreCollisionInteractor):
     def __init__( 
         self,
         para: Parameter,
         cuda_memory_manager: CudaMemoryManager,
+        minXForest: float,
+        maxXForest: float,
+        minYForest: float,
+        maxYForest: float,
         height: float,
         dragCoeff: float,
         plantAreaIndex: float,
         level: int,
         plantAreaDensityFunction: PlantAreaDensityFunction,
+        heterogeneousPlantAreaDensityMap: basics.geometry3d.GbSpatialData3DReal,
+        writeLeafAreaDensityOutput: bool,
     ) -> None: ...
     @property
     def number_of_indices(self) -> int: ...

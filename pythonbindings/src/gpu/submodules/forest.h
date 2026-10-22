@@ -44,7 +44,8 @@ namespace gpu_bindings::forest
         py::enum_<PlantAreaDensityFunction>(parentModule, "PlantAreaDensityFunction")
             .value("Flat", PlantAreaDensityFunction::Flat)
             .value("BottomHeavy", PlantAreaDensityFunction::BottomHeavy)
-            .value("TopHeavy", PlantAreaDensityFunction::TopHeavy);
+            .value("TopHeavy", PlantAreaDensityFunction::TopHeavy)
+            .value("Heterogeneous", PlantAreaDensityFunction::Heterogeneous);
 
         py::class_<Forest, PreCollisionInteractor, std::shared_ptr<Forest>>(parentModule, "Forest")
             .def(py::init<
@@ -53,16 +54,28 @@ namespace gpu_bindings::forest
                 const real,
                 const real,
                 const real,
+                const real,
+                const real,
+                const real,
+                const real,
                 const int,
-                PlantAreaDensityFunction
+                PlantAreaDensityFunction,
+                std::shared_ptr<GbSpatialData3D<real>>,
+                const bool
             >(),
                 py::arg("para"),
                 py::arg("cuda_memory_manager"),
+                py::arg("minXForest"),
+                py::arg("maxXForest"),
+                py::arg("minYForest"),
+                py::arg("maxYForest"),
                 py::arg("height"),
                 py::arg("dragCoeff"),
                 py::arg("plantAreaIndex"),
                 py::arg("level"),
-                py::arg("plantAreaDensityFunction")
+                py::arg("plantAreaDensityFunction"),
+                py::arg("heterogeneousPlantAreaDensityMap") = nullptr,
+                py::arg("writeLeafAreaDensityOutput") = false
             )
             .def_property_readonly("number_of_indices", &Forest::getNumberOfIndices);
     }

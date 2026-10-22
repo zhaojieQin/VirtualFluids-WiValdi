@@ -1893,7 +1893,6 @@ bool Parameter::getIsNeighborZ()
 {
     return this->isNeigborZ;
 }
-
 std::string Parameter::getMainKernel() const
 {
     return mainKernel;
