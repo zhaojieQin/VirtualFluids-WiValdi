@@ -163,10 +163,9 @@ grid_builder.create_grids(communicator.get_process_id())
 
 sampling_offset = 2
 if read_precursor:    
-    nTReadPrecursor = config.get_int_value("nTimestepsReadPrecursor")
     precursor_directory = config.get_string_value("precursorDirectory")
     precursor = gpu.create_file_collection(precursor_directory, "precursor", gpu.TransientBCFileType.VTK)
-    grid_builder.set_precursor_boundary_condition(gpu.SideType.MX, precursor, nTReadPrecursor, False, 0, 0, 0)
+    grid_builder.set_precursor_boundary_condition(gpu.SideType.MX, precursor)
 
 grid_builder.set_stress_boundary_condition(gpu.SideType.MZ, 0, 0, 1, sampling_offset, z0, kappa, dx)
 grid_builder.set_slip_boundary_condition(gpu.SideType.PZ, 0, 0, -1)

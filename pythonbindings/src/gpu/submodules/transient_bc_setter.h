@@ -28,6 +28,7 @@
 //
 //! \author Henry Korb
 //=======================================================================================
+#include <pybind11/cast.h>
 #include <pybind11/pybind11.h>
 #include <gpu/GridGenerator/TransientBCSetter/TransientBCSetter.h>
 
@@ -41,11 +42,11 @@ namespace gpu_bindings::transient_bc_setter
         py::enum_<TransientBCFileType>(parentModule, "TransientBCFileType")
         .value("VTK", TransientBCFileType::VTK);
 
-        parentModule.def("create_file_collection", &createFileCollection, py::arg("path"), py::arg("prefix"), py::arg("type"));
+        parentModule.def("create_file_collection", &createFileCollection, py::arg("path"), py::arg("prefix"), py::arg("type"), py::kw_only(), py::arg("periodic_y")=false, py::arg("periodic_z")=false);
 
         (void) py::class_<FileCollection, std::shared_ptr<FileCollection>>(parentModule, "FileCollection");
 
         py::class_<VTKFileCollection, FileCollection, std::shared_ptr<VTKFileCollection>>(parentModule, "VTKFileCollection")
-        .def(py::init <const std::string&, const std::string&>(), py::arg("path"), py::arg("prefix"));
+        .def(py::init <const std::string&, const std::string&, bool, bool>(), py::arg("path"), py::arg("prefix"), py::arg("periodic_y"), py::arg("periodic_z"));
     }
 }

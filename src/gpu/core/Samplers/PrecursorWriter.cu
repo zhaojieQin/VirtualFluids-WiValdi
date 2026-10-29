@@ -304,8 +304,8 @@ void PrecursorWriter::init()
 
         cudaMemoryManager->cudaCopyPrecursorWriterIndicesHtoD(this, level);
 
-        VF_LOG_INFO("Found {} points in precursor plane on level {}", precursorStructs[level].numberOfPointsInBC, level);
-    }
+        VF_LOG_INFO("Found {} points in precursor plane on level {}. {} timesteps per file.",
+            precursorStructs[level].numberOfPointsInBC, level, precursorStructs[level].numberOfTimeStepsPerFile);    }
     VF_LOG_INFO("PrecursorWriter: Done initializing.");
 }
 
@@ -315,64 +315,57 @@ void PrecursorWriter::sample(int level, uint t)
     const uint tStartOut_level = tStartWritingOutput * std::exp2(level);
     auto* levelStruct = getPrecursorStruct(level);
 
-    if (t_level > tStartOut_level && ((t_level - tStartOut_level) % tSave) == 0) {
-        vf::cuda::CudaGrid grid(para->getParH(level)->numberofthreads, levelStruct->numberOfPointsInBC);
+    if (t_level < tStartOut_level || ((t_level - tStartOut_level) % tSave) != 0) return;
 
+    vf::cuda::CudaGrid grid(para->getParH(level)->numberofthreads, levelStruct->numberOfPointsInBC);
 
-        if (outputVariable == OutputVariable::Velocities && 
-            tempOutputVariable == OutputVariableTemperature::Temperature) {
-            fillArrayVelocitiesTemperature<<<grid.grid, grid.threads>>>(levelStruct->numberOfPointsInBC, levelStruct->indicesD,
-                                                             levelStruct->bufferD, para->getParD(level)->velocityX,
-                                                             para->getParD(level)->velocityY,
-                                                             para->getParD(level)->velocityZ, para->getParD(level)->concentration,
-                                                             para->getVelocityRatio());
-        }
-        else if (outputVariable == OutputVariable::Distributions && 
-                tempOutputVariable == OutputVariableTemperature::Distributions) {
-            fillArrayVelocityAndTemperatureDistributions<<<grid.grid, grid.threads>>>(
-                levelStruct->numberOfPointsInBC, levelStruct->indicesD, levelStruct->bufferD, 
-                para->getParD(level)->distributions.f[0], para->getParD(level)->distributionsAD.f[0],
-                para->getParD(level)->neighborX, para->getParD(level)->neighborY,
-                para->getParD(level)->neighborZ, para->getEvenOrOdd(level),
-                para->getParD(level)->numberOfNodes, level);
-            getLastCudaError("In PrecursorWriter::interact fillArrayVelocityAndTemperatureDistributions execution failed");
-        }
-        else if (outputVariable == OutputVariable::Velocities) {
-            fillArrayVelocities<<<grid.grid, grid.threads>>>(levelStruct->numberOfPointsInBC, levelStruct->indicesD,
-                                                             levelStruct->bufferD, para->getParD(level)->velocityX,
-                                                             para->getParD(level)->velocityY,
-                                                             para->getParD(level)->velocityZ, para->getVelocityRatio());
-            getLastCudaError("In PrecursorWriter::interact fillArrayVelocities execution failed");
-        } 
-        else if (outputVariable == OutputVariable::Distributions) {
-            fillArrayDistributions<<<grid.grid, grid.threads>>>(
-            levelStruct->numberOfPointsInBC, levelStruct->indicesD, levelStruct->bufferD,
-            para->getParD(level)->distributions.f[0], para->getParD(level)->neighborX, para->getParD(level)->neighborY,
-            para->getParD(level)->neighborZ, para->getEvenOrOdd(level), para->getParD(level)->numberOfNodes);
-        getLastCudaError("In PrecursorWriter::interact fillArrayDistributions execution failed");
-        }
-        cudaMemoryManager->cudaCopyPrecursorWriterOutputVariablesDtoH(this, level);
+    if (outputVariable == OutputVariable::Velocities && 
+        tempOutputVariable == OutputVariableTemperature::Temperature) {
+        fillArrayVelocitiesTemperature<<<grid.grid, grid.threads>>>(levelStruct->numberOfPointsInBC, levelStruct->indicesD,
+                                                            levelStruct->bufferD, para->getParD(level)->velocityX,
+                                                            para->getParD(level)->velocityY,
+                                                            para->getParD(level)->velocityZ, para->getParD(level)->concentration,
+                                                            para->getVelocityRatio());
+    }
+    else if (outputVariable == OutputVariable::Distributions && 
+            tempOutputVariable == OutputVariableTemperature::Distributions) {
+        fillArrayVelocityAndTemperatureDistributions<<<grid.grid, grid.threads>>>(
+            levelStruct->numberOfPointsInBC, levelStruct->indicesD, levelStruct->bufferD, 
+            para->getParD(level)->distributions.f[0], para->getParD(level)->distributionsAD.f[0],
+            para->getParD(level)->neighborX, para->getParD(level)->neighborY,
+            para->getParD(level)->neighborZ, para->getEvenOrOdd(level),
+            para->getParD(level)->numberOfNodes, level);
+        getLastCudaError("In PrecursorWriter::interact fillArrayVelocityAndTemperatureDistributions execution failed");
+    }
+    else if (outputVariable == OutputVariable::Velocities && tempOutputVariable == OutputVariableTemperature::None) {
+        fillArrayVelocities<<<grid.grid, grid.threads>>>(levelStruct->numberOfPointsInBC, levelStruct->indicesD,
+                                                            levelStruct->bufferD, para->getParD(level)->velocityX,
+                                                            para->getParD(level)->velocityY,
+                                                            para->getParD(level)->velocityZ, para->getVelocityRatio());
+        getLastCudaError("In PrecursorWriter::interact fillArrayVelocities execution failed");
+    } 
+    else if (outputVariable == OutputVariable::Distributions && tempOutputVariable == OutputVariableTemperature::None) {
+        fillArrayDistributions<<<grid.grid, grid.threads>>>(
+        levelStruct->numberOfPointsInBC, levelStruct->indicesD, levelStruct->bufferD,
+        para->getParD(level)->distributions.f[0], para->getParD(level)->neighborX, para->getParD(level)->neighborY,
+        para->getParD(level)->neighborZ, para->getEvenOrOdd(level), para->getParD(level)->numberOfNodes);
+    getLastCudaError("In PrecursorWriter::interact fillArrayDistributions execution failed");
+    }
+    cudaMemoryManager->cudaCopyPrecursorWriterOutputVariablesDtoH(this, level);
 
-        // switch device buffer and data pointer so precursor data is gathered in buffer and copied from bufferD to bufferH
-        real* tmp = levelStruct->bufferD;
-        levelStruct->bufferD = levelStruct->dataD;
-        levelStruct->dataD = tmp;
+    // switch device buffer and data pointer so precursor data is gathered in buffer and copied from bufferD to bufferH
+    std::swap(levelStruct->bufferD, levelStruct->dataD);
 
-        levelStruct->numberOfTimeStepsBuffered++;
+    levelStruct->numberOfTimeStepsBuffered++;
 
-        if (levelStruct->numberOfTimeStepsBuffered >= levelStruct->numberOfTimeStepsPerFile || t == para->getTimestepEnd()) {
-            // switch host buffer and data pointer so precursor data is copied in buffer and written from data
-
-            tmp = levelStruct->bufferH;
-            levelStruct->bufferH = levelStruct->dataH;
-            levelStruct->dataH = tmp;
-
-            writeFuture.wait();
-            writeFuture = std::async(
-                std::launch::async, [this](uint level, uint timeSteps) { this->write(level, timeSteps); }, level,
-                levelStruct->numberOfTimeStepsBuffered);
-            levelStruct->numberOfTimeStepsBuffered = 0;
-        }
+    if (levelStruct->numberOfTimeStepsBuffered >= levelStruct->numberOfTimeStepsPerFile || t == para->getTimestepEnd()) {
+        // switch host buffer and data pointer so precursor data is copied in buffer and written from data
+        std::swap(levelStruct->bufferH, levelStruct->dataH);
+        writeFuture.wait();
+        writeFuture = std::async(
+            std::launch::async, [this](uint level, uint timeSteps) { this->write(level, timeSteps); }, level,
+            levelStruct->numberOfTimeStepsBuffered);
+        levelStruct->numberOfTimeStepsBuffered = 0;
     }
 }
 
@@ -380,8 +373,10 @@ PrecursorWriter::~PrecursorWriter()
 {
     writeFuture.wait();
     for (int level = 0; level <= para->getMaxLevel(); level++) {
+        auto* levelStruct = getPrecursorStruct(level);
+        std::swap(levelStruct->bufferH, levelStruct->dataH);
         if (getPrecursorStruct(level)->numberOfTimeStepsBuffered > 0)
-            write(level, getPrecursorStruct(level)->numberOfTimeStepsBuffered);
+            write(level, levelStruct->numberOfTimeStepsBuffered);
 
         cudaMemoryManager->cudaFreePrecursorWriter(this, level);
     }
@@ -389,29 +384,32 @@ PrecursorWriter::~PrecursorWriter()
 
 void PrecursorWriter::write(int level, uint numberOfTimeStepsBuffered)
 {
-    const std::string fileName = makeFileName(level, precursorStructs[level].numberOfFilesWritten);
+    auto* levelStruct = getPrecursorStruct(level);
 
-    const std::size_t numberOfPointsInData = precursorStructs[level].numberOfPointsInData;
+    cudaStreamSynchronize(para->getStreamManager()->getStream(CudaStreamIndex::PrecursorWriter, levelStruct->streamIndex));
+    const std::string fileName = makeFileName(level, levelStruct->numberOfFilesWritten);
 
-    const int startTime = precursorStructs[level].numberOfFilesWritten * precursorStructs[level].numberOfTimeStepsPerFile;
+    const std::size_t numberOfPointsInData = levelStruct->numberOfPointsInData;
 
-    UbTupleInt6 extent = makeUbTuple(val<1>(precursorStructs[level].extent), val<2>(precursorStructs[level].extent),
-                                     val<3>(precursorStructs[level].extent), val<4>(precursorStructs[level].extent),
+    const int startTime = levelStruct->numberOfFilesWritten * levelStruct->numberOfTimeStepsPerFile;
+
+    UbTupleInt6 extent = makeUbTuple(val<1>(levelStruct->extent), val<2>(levelStruct->extent),
+                                     val<3>(levelStruct->extent), val<4>(levelStruct->extent),
                                      startTime, startTime + (int)numberOfTimeStepsBuffered - 1);
 
-    UbTupleFloat3 origin = makeUbTuple(static_cast<float>(val<1>(precursorStructs[level].origin)),
-                                       static_cast<float>(val<2>(precursorStructs[level].origin)), 0.F);
+    UbTupleFloat3 origin = makeUbTuple(static_cast<float>(val<1>(levelStruct->origin)),
+                                       static_cast<float>(val<2>(levelStruct->origin)), 0.F);
 
     std::vector<std::vector<double>> nodeData;
 
-    for (uint quant = 0; quant < precursorStructs[level].numberOfQuantities; quant++) {
+    for (uint quant = 0; quant < levelStruct->numberOfQuantities; quant++) {
         std::vector<double> doubleArr(numberOfPointsInData * numberOfTimeStepsBuffered, NAN);
         for (uint timeStep = 0; timeStep < numberOfTimeStepsBuffered; timeStep++) {
-            for (uint pos = 0; pos < precursorStructs[level].numberOfPointsInBC; pos++) {
-                const std::size_t indexOnPlane = precursorStructs[level].indicesOnPlane[pos] + timeStep * numberOfPointsInData;
+            for (uint pos = 0; pos < levelStruct->numberOfPointsInBC; pos++) {
+                const std::size_t indexOnPlane = levelStruct->indicesOnPlane[pos] + timeStep * numberOfPointsInData;
                 doubleArr[indexOnPlane] = double(
-                    precursorStructs[level].dataH[linearIdx(quant, pos, timeStep, precursorStructs[level].numberOfQuantities,
-                                                            precursorStructs[level].numberOfPointsInBC)]);
+                    levelStruct->dataH[linearIdx(quant, pos, timeStep, levelStruct->numberOfQuantities,
+                                                            levelStruct->numberOfPointsInBC)]);
             }
         }
         nodeData.push_back(doubleArr);
@@ -419,9 +417,9 @@ void PrecursorWriter::write(int level, uint numberOfTimeStepsBuffered)
 
     std::vector<std::vector<double>> cellData;
     getWriter()->writeData(fileName, nodeDataNames, cellDataNames, nodeData, cellData, extent, origin,
-                           precursorStructs[level].spacing, extent, this->writePrecision);
+                           levelStruct->spacing, extent, this->writePrecision);
     VF_LOG_INFO("PrecursorWriter: Wrote file {}", fileName);
-    precursorStructs[level].numberOfFilesWritten++;
+    levelStruct->numberOfFilesWritten++;
 }
 
 std::string PrecursorWriter::makeFileName(int level, uint numberOfFilesWritten)

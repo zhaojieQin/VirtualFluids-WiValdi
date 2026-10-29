@@ -145,10 +145,9 @@ def main(sim_name: str, config_file: Path, turbine_file: Path, controller_file: 
     grid_builder.create_grids(communicator.get_process_id())
 
     if read_precursor:
-        nTReadPrecursor = config.get_int_value("nTimestepsReadPrecursor")
         precursor_directory = config.get_string_value("precursorDirectory")
         precursor = gpu.create_file_collection(precursor_directory, "precursor", gpu.TransientBCFileType.VTK)
-        grid_builder.set_precursor_boundary_condition(gpu.SideType.MX, precursor, nTReadPrecursor, False, 0, 0, 0)
+        grid_builder.set_precursor_boundary_condition(gpu.SideType.MX, precursor)
     else:
         grid_builder.set_velocity_boundary_condition(gpu.SideType.MX, velocity_LB, 0, 0)
 

@@ -87,7 +87,6 @@ void run(const vf::basics::ConfigurationFile& config)
 
     const uint samplingOffsetWallModel = 2;
     const uint averagingTimestepsPlaneProbes = 10;
-    const uint maximumNumberOfTimestepsPerPrecursorFile = 1000;
     const real viscosity = config.getValue("Viscosity", 1.56e-5);
     const real machNumber = config.getValue("Ma", 0.1);
     const real density = config.getValue("Density", c1o1);
@@ -150,7 +149,7 @@ void run(const vf::basics::ConfigurationFile& config)
     else
         VF_LOG_INFO("Forest model is disabled.");
 
-    const bool useDistributionsForPrecursor = config.getValue<bool>("UseDistributions", false);
+    const bool useDistributionsForPrecursor = config.getValue<bool>("UseDistributions", true);
     std::string precursorDirectory = config.getValue<std::string>("PrecursorDirectory", "precursor/");
     if (precursorDirectory.back() != '/')
         precursorDirectory += '/';
@@ -159,7 +158,6 @@ void run(const vf::basics::ConfigurationFile& config)
     const real positionXPrecursorSamplingPlane = config.getValue<real>("posXPrecursor", c1o2 * lengthX);
 
     const bool usePrecursorInflow = config.getValue("ReadPrecursor", false);
-    const int timestepsBetweenReadsPrecursor = config.getValue<int>("nTimestepsReadPrecursor", 10);
 
     const bool useRefinement = config.getValue<bool>("UseRefinement", false);
 
@@ -269,20 +267,19 @@ void run(const vf::basics::ConfigurationFile& config)
         para->setInitialCondition(vf::gpu::perturbedLogLaw(frictionVelocity, vonKarmanConstant, roughnessLength, lengthX,
                                                            lengthY, lengthZ, boundaryLayerHeight, deltaX / deltaT));
 
+    gridBuilderFacade->setStressBoundaryCondition(SideType::MZ, c0o1, c0o1, c1o1, samplingOffsetWallModel, vonKarmanConstant,
+                                                  roughnessLength, deltaX);
+    gridBuilderFacade->setSlipBoundaryCondition(SideType::PZ, c0o1, c0o1, -c1o1);
+
     if (usePrecursorInflow) {
         if (processID == 0) {
-            auto precursor = createFileCollection(precursorDirectory, "precursor", TransientBCFileType::VTK);
-            gridBuilderFacade->setPrecursorBoundaryCondition(SideType::MX, precursor, timestepsBetweenReadsPrecursor, false);
+            auto precursor = createFileCollection(precursorDirectory , "precursor", TransientBCFileType::VTK);
+            gridBuilderFacade->setPrecursorBoundaryCondition(SideType::MX, precursor, false);
         }
 
         if (processID == numberOfProcesses - 1)
             gridBuilderFacade->setPressureBoundaryCondition(SideType::PX, c0o1);
     }
-
-    gridBuilderFacade->setStressBoundaryCondition(SideType::MZ, c0o1, c0o1, c1o1, samplingOffsetWallModel, vonKarmanConstant,
-                                                  roughnessLength, deltaX);
-
-    gridBuilderFacade->setSlipBoundaryCondition(SideType::PZ, c0o1, c0o1, -c1o1);
 
     BoundaryConditionFactory bcFactory = BoundaryConditionFactory();
     bcFactory.setVelocityBoundaryCondition(BoundaryConditionFactory::VelocityBC::VelocityInterpolatedCompressible);
@@ -366,13 +363,11 @@ void run(const vf::basics::ConfigurationFile& config)
     }
 
     if (writePrecursor) {
-        const std::string fullPrecursorDirectory = para->getOutputPath() + precursorDirectory;
         const auto outputVariable = useDistributionsForPrecursor ? PrecursorWriter::OutputVariable::Distributions
                                                                  : PrecursorWriter::OutputVariable::Velocities;
         auto precursorWriter = std::make_shared<PrecursorWriter>(
-            para, cudaMemoryManager, fullPrecursorDirectory, "precursor", positionXPrecursorSamplingPlane, c0o1, lengthY,
-            c0o1, lengthZ, timeStepStartPrecursor, timeStepsWritePrecursor, outputVariable,
-            maximumNumberOfTimestepsPerPrecursorFile);
+            para, cudaMemoryManager, precursorDirectory, "precursor", positionXPrecursorSamplingPlane, c0o1, lengthY,
+            c0o1, lengthZ, timeStepStartPrecursor, timeStepsWritePrecursor, outputVariable);
         para->addSampler(precursorWriter);
     }
 

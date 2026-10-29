@@ -106,10 +106,13 @@ public:
     void setPeriodicShiftOnZBoundaryInXDirection(real shift);
     void setPeriodicShiftOnZBoundaryInYDirection(real shift);
     virtual void setNoSlipBoundaryCondition(SideType sideType);
-    virtual void setPrecursorBoundaryCondition(SideType sideType, SPtr<FileCollection> fileCollection,
-                                                                    int timeStepsBetweenReads, bool cycleFiles, real velocityX = vf::basics::constant::c0o1,
-                                                                    real velocityY = vf::basics::constant::c0o1, real velocityZ = vf::basics::constant::c0o1,
-                                                                    std::vector<uint> fileLevelToGridLevelMap = {});
+    virtual void setPrecursorBoundaryCondition(SideType sideType, SPtr<FileCollection> fileCollection, bool cycleFiles = false,
+                                               real velocityX = vf::basics::constant::c0o1,
+                                               real velocityY = vf::basics::constant::c0o1,
+                                               real velocityZ = vf::basics::constant::c0o1,
+                                               real shiftY = vf::basics::constant::c0o1,
+                                               real shiftZ = vf::basics::constant::c0o1,
+                                               std::vector<uint> fileLevelToGridLevelMap = {});
     void setADNoFluxBoundaryCondition(SideType sideType);
     void setADFluxBoundaryCondition(SideType sideType,real normalX, real normalY, real normalZ, real gradient, real deltaX);
     void setADDirichletBoundaryCondition(SideType sideType, real value, real vx, real vy, real vz);
@@ -168,11 +171,11 @@ public:
     size_t getPressureBoundaryConditionDirection(uint level, uint indexInBoundaryConditionVector) const override;
 
     uint getPrecursorSize(int level) const override;
-    void getPrecursorValues(   uint* neighbor0PP, uint* neighbor0PM, uint* neighbor0MP, uint* neighbor0MM,
-                                                    real* weights0PP, real* weights0PM, real* weights0MP, real* weights0MM,
-                                                    int* indices, std::vector<SPtr<TransientBCInputFileReader>>& reader,
-                                                    int& numberOfPrecursorNodes, size_t& numberOfQuantities, uint& timeStepsBetweenReads,
-                                                    real& velocityX, real& velocityY, real& velocityZ, int level) const override;
+    void getPrecursorValues(uint* neighbors0MM, uint* neighbors0PM, uint* neighbors0MP, uint* neighbors0PP, real* weightsY,
+                            real* weightsZ, uint* indices,
+                            SPtr<TransientBCInputFileReader>& reader, uint& numberOfPrecursorNodes,
+                            size_t& numberOfQuantities, real& velocityX, real& velocityY, real& velocityZ,
+                            int level) const override;
     void getPrecursorQs(real* qs[27], int level) const override;
 
     uint getADNoFluxSize(int level) const override;

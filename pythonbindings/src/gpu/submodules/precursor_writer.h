@@ -42,25 +42,37 @@ using namespace vf::gpu;
 
 inline void makeModule(py::module_ &parentModule)
 {
-    py::enum_<PrecursorWriter::OutputVariable>(parentModule, "OutputVariable")
-        .value("Velocities", PrecursorWriter::OutputVariable::Velocities)
-        .value("Distributions", PrecursorWriter::OutputVariable::Distributions);
+    auto precursorWriter = py::class_<PrecursorWriter, Sampler, std::shared_ptr<PrecursorWriter>>(parentModule, "PrecursorWriter");
+    py::enum_<PrecursorWriter::OutputVariable>(precursorWriter, "OutputVariable")
+    .value("Velocities", PrecursorWriter::OutputVariable::Velocities)
+    .value("Distributions", PrecursorWriter::OutputVariable::Distributions);
 
-    py::enum_<PrecursorWriter::OutputVariableTemperature>(parentModule, "OutputVariableTemperature")
-        .value("Temperature", PrecursorWriter::OutputVariableTemperature::Temperature)
-        .value("Distributions", PrecursorWriter::OutputVariableTemperature::Distributions);
+    py::enum_<PrecursorWriter::OutputVariableTemperature>(precursorWriter, "OutputVariableTemperature")
+    .value("Temperature", PrecursorWriter::OutputVariableTemperature::Temperature)
+    .value("Distributions", PrecursorWriter::OutputVariableTemperature::Distributions)
+    .value("NONE", PrecursorWriter::OutputVariableTemperature::None);
 
-    py::class_<PrecursorWriter, Sampler, std::shared_ptr<PrecursorWriter>>(parentModule, "PrecursorWriter")
-        .def(py::init<SPtr<Parameter>, SPtr<CudaMemoryManager>, std::string, std::string, real, real, real, real, real, uint,
-                      uint, PrecursorWriter::OutputVariable, uint>(),
-             py::arg("para"), py::arg("cuda_memory_manager"), py::arg("output_path"), py::arg("filename"), py::arg("x_pos"),
-             py::arg("y_min"), py::arg("y_max"), py::arg("z_min"), py::arg("z_max"), py::arg("t_start_out"),
-             py::arg("t_save"), py::arg("output_variable"), py::arg("max_timesteps_per_file"))
-        .def(py::init<SPtr<Parameter>, SPtr<CudaMemoryManager>, std::string, std::string, real, real, real, real, real, uint,
-                      uint, PrecursorWriter::OutputVariable, PrecursorWriter::OutputVariableTemperature, uint>(),
-             py::arg("para"), py::arg("cuda_memory_manager"), py::arg("output_path"), py::arg("filename"), py::arg("x_pos"),
-             py::arg("y_min"), py::arg("y_max"), py::arg("z_min"), py::arg("z_max"), py::arg("t_start_out"),
-             py::arg("t_save"), py::arg("output_variable"), py::arg("output_variable_temperature"),
-             py::arg("max_timesteps_per_file"));
+    precursorWriter.def(py::init < SPtr<Parameter>,
+                    SPtr<CudaMemoryManager>,
+                    std::string,
+                    std::string,
+                    real,
+                    real, real,
+                    real, real,
+                    uint, uint, 
+                    PrecursorWriter::OutputVariable, 
+                    PrecursorWriter::OutputVariableTemperature, 
+                    uint>(),
+                    py::arg("para"),
+                    py::arg("cuda_memory_manager"),
+                    py::arg("output_path"),
+                    py::arg("filename"),
+                    py::arg("x_pos"),
+                    py::arg("y_min"), py::arg("y_max"),
+                    py::arg("z_min"), py::arg("z_max"),
+                    py::arg("t_start_out"), py::arg("t_save"), 
+                    py::arg("output_variable"),
+                    py::arg("output_variable_temperature") = PrecursorWriter::OutputVariableTemperature::None,
+                    py::arg("max_timesteps_per_file") = uint(1e4));
 }
-} // namespace precursor_writer
+}

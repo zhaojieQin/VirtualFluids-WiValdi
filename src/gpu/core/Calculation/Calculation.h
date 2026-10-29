@@ -140,17 +140,15 @@ struct QforDirectionalADBoundaryCondition
 
 struct QforPrecursorBoundaryConditions
 {
-   int* k;
-   int numberOfBCnodes=0;
-   int sizeQ;
-   int numberOfPrecursorNodes=0;
+   uint* subgridDistanceIndices;
+   uint numberOfBCnodes=0;
+   uint numberOfPrecursorNodes=0;
    uint streamIndex=0;
-   uint nPrecursorReads=0;
-   uint timeStepsBetweenReads;
+   real nextTime, currentTime;
    size_t numberOfQuantities;
    real* q27[vf::lbm::dir::NUMBER_Of_DIRECTIONS];
-   uint* planeNeighbor0PP, *planeNeighbor0PM, *planeNeighbor0MP, *planeNeighbor0MM;
-   real* weights0PP, *weights0PM, *weights0MP,  *weights0MM;
+   uint* planeNeighbors0MM, *planeNeighbors0MP, *planeNeighbors0PM, *planeNeighbors0PP;
+   real* weightsY, *weightsZ;
    real* last, *current, *next;
    real velocityX, velocityY, velocityZ;
 };
