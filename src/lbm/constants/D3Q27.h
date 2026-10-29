@@ -37,6 +37,8 @@
 
 #include <basics/DataTypes.h>
 #include <basics/constants/NumericConstants.h>
+#include <type_traits>
+#include <utility>
 
 namespace vf::lbm::dir
 {
@@ -349,6 +351,12 @@ constexpr void forSequence(std::index_sequence<S...> /**/, F func)
     (func(std::integral_constant<std::size_t, S + offset> {}), ...);
 }
 
+template <std::size_t start, std::size_t end, typename F>
+constexpr void compileTimeFor(F func)
+{
+    forSequence<start>(std::make_index_sequence<end-start>{}, func);
+}
+
 //!\brief How to use this function:
 // this template can be used to generate a loop over all directions (except d000) at compile time.
 // it takes a lambda of the form [](auto direction){...}. 
@@ -356,13 +364,13 @@ constexpr void forSequence(std::index_sequence<S...> /**/, F func)
 template <typename F>
 constexpr void forEachNonRestDirection(F func)
 {
-    forSequence<1>(std::make_index_sequence<vf::lbm::dir::ENDDIR> {}, func);
+    compileTimeFor<1, vf::lbm::dir::NUMBER_Of_DIRECTIONS>(func);
 }
 
 template <typename F>
 constexpr void forEachDirection(F func)
 {
-    forSequence<0>(std::make_index_sequence<vf::lbm::dir::NUMBER_Of_DIRECTIONS> {}, func);
+    compileTimeFor<0, vf::lbm::dir::NUMBER_Of_DIRECTIONS>(func);
 }
 } // namespace vf::lbm::dir
 #endif

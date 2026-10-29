@@ -2015,6 +2015,13 @@ void Parameter::initProcessNeighborsAfterFtoCZ(int level)
     parD[level]->sendProcessNeighborsAfterFtoCZ.resize(parH[level]->sendProcessNeighborsAfterFtoCZ.size());
     parD[level]->recvProcessNeighborsAfterFtoCZ.resize(parH[level]->recvProcessNeighborsAfterFtoCZ.size());
 }
+
+void Parameter::freeInteractors(){
+    this->interactors.clear();
+}
+void Parameter::freeSamplers(){
+    this->samplers.clear();
+}
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 }
 

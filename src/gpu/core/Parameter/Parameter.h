@@ -174,7 +174,7 @@ struct LBMSimulationParameter {
     SurfaceLayerWallModelParameters surfaceLayerWallModel;
     //////////////////////////////////////////////////////////////////////////
     //! \brief allows reading values for a boundary condition from a file
-    std::vector<SPtr<TransientBCInputFileReader>> transientBCInputFileReader;
+    SPtr<TransientBCInputFileReader> precursorInputFileReader;
     //////////////////////////////////////////////////////////////////////////
     //! \brief can be used for pressure correction at outflow boundary condition
     real outflowPressureCorrectionFactor;
@@ -537,6 +537,9 @@ public:
     // adder
     void addInteractor(SPtr<PreCollisionInteractor> interactor);
     void addSampler(SPtr<Sampler> sampler);
+
+    void freeInteractors();
+    void freeSamplers();
 
     // getter
     double *getForcesDouble();

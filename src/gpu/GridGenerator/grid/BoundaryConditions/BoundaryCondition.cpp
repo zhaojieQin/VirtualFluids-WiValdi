@@ -187,6 +187,13 @@ void PressureBoundaryCondition::setAdditionalIndices(const SPtr<Grid> &grid, uin
     neighborIndices.push_back(neighborIndex);
 }
 
+SPtr<TransientBCInputFileReader> PrecursorBoundaryCondition::getReader()
+{
+    if (!reader)
+        throw std::runtime_error("PrecursorBoundaryCondition: reader has not been set");
+    return reader;
+}
+
 void ADOutflowBoundaryCondition::setAdditionalIndices(const SPtr<Grid>& grid, uint index)
 {
     real x, y, z;

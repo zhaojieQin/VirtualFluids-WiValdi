@@ -62,28 +62,17 @@ class PrecursorWriter : public Sampler
 {
 public:
     enum class OutputVariable { Velocities, Distributions };
-    enum class OutputVariableTemperature { Temperature, Distributions };
+    enum class OutputVariableTemperature { Temperature, Distributions, None };
 
     PrecursorWriter(SPtr<Parameter> para, SPtr<CudaMemoryManager> cudaMemoryManager, const std::string& outputPath,
                     const std::string& probeName, real xPos, real yMin, real yMax, real zMin, real zMax,
                     uint tStartWritingOutput, uint tSave, OutputVariable outputVariable,
+                    OutputVariableTemperature outputVariableTemperature = OutputVariableTemperature::None,
                     uint maxTimestepsPerFile = uint(1e4))
         : para(std::move(para)), cudaMemoryManager(std::move(cudaMemoryManager)), xPos(xPos), yMin(yMin), yMax(yMax),
           zMin(zMin), zMax(zMax), tStartWritingOutput(tStartWritingOutput), tSave(tSave), outputVariable(outputVariable),
-          maxTimestepsPerFile(maxTimestepsPerFile), Sampler(outputPath, probeName)
-    {
-        nodeDataNames = determineNodeDataNames();
-        writeFuture = std::async([]() {});
-    };
-
-    PrecursorWriter(SPtr<Parameter> para, SPtr<CudaMemoryManager> cudaMemoryManager, const std::string& outputPath,
-                    const std::string& probeName, real xPos, real yMin, real yMax, real zMin, real zMax,
-                    uint tStartWritingOutput, uint tSave, OutputVariable outputVariable,
-                    OutputVariableTemperature tempOutputVariable, 
-                    uint maxTimestepsPerFile = uint(1e4))
-        : para(std::move(para)), cudaMemoryManager(std::move(cudaMemoryManager)), xPos(xPos), yMin(yMin), yMax(yMax),
-        zMin(zMin), zMax(zMax), tStartWritingOutput(tStartWritingOutput), tSave(tSave), outputVariable(outputVariable),
-        tempOutputVariable(tempOutputVariable), maxTimestepsPerFile(maxTimestepsPerFile), Sampler(outputPath, probeName)
+          tempOutputVariable(outputVariableTemperature), maxTimestepsPerFile(maxTimestepsPerFile),
+          Sampler(outputPath, probeName)
     {
         nodeDataNames = determineNodeDataNames();
         writeFuture = std::async([]() {});
@@ -149,10 +138,10 @@ private:
     std::vector<std::string> determineNodeDataNames()
     {
         std::vector<std::string> res;
-        
+
         switch (outputVariable) {
             case OutputVariable::Velocities:
-                res = { "vx", "vy", "vz" };  
+                res = { "vx", "vy", "vz" };
                 break;
             case OutputVariable::Distributions:
                 res = { "fP00", "fPP0", "fPM0", "fP0P", "fP0M", "fPPP", "fPMP", "fPPM", "fPMM" };
@@ -163,11 +152,10 @@ private:
 
         switch (tempOutputVariable) {
             case OutputVariableTemperature::Temperature:
-                res.push_back("T");
+                res.emplace_back("T");
                 break;
             case OutputVariableTemperature::Distributions:
-                res.insert(res.end(), {"gP00", "gPP0", "gPM0", "gP0P", "gP0M",
-                                    "gPPP", "gPMP", "gPPM", "gPMM"});
+                res.insert(res.end(), { "gP00", "gPP0", "gPM0", "gP0P", "gP0M", "gPPP", "gPMP", "gPPM", "gPMM" });
                 break;
             default:
                 break;

@@ -742,6 +742,11 @@ void Simulation::readAndWriteFiles(uint timestep)
 
 Simulation::~Simulation()
 {
+
+    // free explicitly to remove cyclic dependencies
+    para->freeInteractors();
+    para->freeSamplers();
+
     // CudaFreeHostMemory
     for (int lev = para->getCoarse(); lev <= para->getFine(); lev++) {
         cudaMemoryManager->cudaFreeCoord(lev);
@@ -844,7 +849,7 @@ Simulation::~Simulation()
         cudaFreeTurbulenceIntensityArrays(para.get(), cudaMemoryManager.get());
     }
 
-        // Cuda Streams
+    // Cuda Streams
     if (para->getUseStreams()) {
         para->getStreamManager()->destroyCudaEvents();
         para->getStreamManager()->terminateStreams();

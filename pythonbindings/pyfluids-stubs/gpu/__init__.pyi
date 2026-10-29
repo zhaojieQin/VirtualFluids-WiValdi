@@ -487,17 +487,16 @@ class Parameter:
     def set_diffusivity_LB(self, diffusivity: float) -> None: ...
     def set_viscosity_ratio(self, viscosity_ratio: float) -> None: ...
 
-
-class OutputVariable(Enum):
-    Distributions = ...
-    Velocities = ...
-
-class OutputVariableTemperature(Enum):
-    Distributions = ...
-    Temperature = ...
-
 class PrecursorWriter(Sampler):
-    @overload 
+
+    class OutputVariable(Enum):
+        Distributions = ...
+        Velocities = ...
+
+    class OutputVariableTemperature(Enum):
+        Distributions = ...
+        Temperature = ...
+        NONE = ...
     def __init__(
         self,
         para: Parameter,
@@ -512,26 +511,8 @@ class PrecursorWriter(Sampler):
         t_start_out: int,
         t_save: int,
         output_variable: OutputVariable,
-        max_timesteps_per_file: int,
-    ) -> None: ...
-    
-    @overload 
-    def __init__(
-        self,
-        para: Parameter,
-        cuda_memory_manager: CudaMemoryManager,
-        output_path: str,
-        filename: str,
-        x_pos: float,
-        y_min: float,
-        y_max: float,
-        z_min: float,
-        z_max: float,
-        t_start_out: int,
-        t_save: int,
-        output_variable: OutputVariable,
-        output_variable_temperature: OutputVariableTemperature,
-        max_timesteps_per_file: int,
+        output_variable_temperature: OutputVariableTemperature = ...,
+        max_timesteps_per_file: int = ...,
     ) -> None: ...
 
 
@@ -628,7 +609,7 @@ class TurbulenceModelFactory:
 
 
 class VTKFileCollection(FileCollection):
-    def __init__(self, path: str, prefix: str) -> None: ...
+    def __init__(self, path: str, prefix: str, periodic_y: bool, periodic_z: bool) -> None: ...
 
 
-def create_file_collection(path: str, prefix: str, type: TransientBCFileType) -> FileCollection: ...
+def create_file_collection(path: str, prefix: str, type: TransientBCFileType, *, periodic_y: bool = False, periodic_z: bool = False) -> FileCollection: ...

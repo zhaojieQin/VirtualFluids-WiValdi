@@ -36,6 +36,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include "BoundaryConditionKernelManager.h"
 #include "BoundaryConditions/BoundaryConditionFactory.h"
@@ -48,6 +49,7 @@
 
 #include "BoundaryConditions/Outflow/Outflow.h"
 #include "BoundaryConditions/Pressure/Pressure.h"
+#include "logger/Logger.h"
 
 namespace vf::gpu {
 
@@ -374,39 +376,22 @@ void BoundaryConditionKernelManager::runSurfaceLayerBCKernelPost(const int level
 void BoundaryConditionKernelManager::runPrecursorBCKernelPost(int level, uint t, CudaMemoryManager* cudaMemoryManager)
 {
     if(para->getParH(level)->precursorBC.numberOfBCnodes == 0) return;
+    auto& precursorBC = para->getParD(level)->precursorBC;
+    const real t_level = para->getTimeStep(level, t, true) * para->getScaledTimeRatio(level);
 
-    uint t_level = para->getTimeStep(level, t, true);
+    if (t_level >= precursorBC.currentTime) {
+        // cycle pointers
+        std::swap(precursorBC.last, precursorBC.current);
+        std::swap(precursorBC.current, precursorBC.next);
 
-    uint lastTime =    (para->getParD(level)->precursorBC.nPrecursorReads-2)*para->getParD(level)->precursorBC.timeStepsBetweenReads; // timestep currently loaded into last arrays
-    uint currentTime = (para->getParD(level)->precursorBC.nPrecursorReads-1)*para->getParD(level)->precursorBC.timeStepsBetweenReads; // timestep currently loaded into current arrays
-    uint nextTime =     para->getParD(level)->precursorBC.nPrecursorReads   *para->getParD(level)->precursorBC.timeStepsBetweenReads; // timestep currently loaded into next arrays
-    
-    if(t_level>=currentTime)
-    {
-        //cycle time
-        lastTime = currentTime;
-        currentTime = nextTime;
-        nextTime += para->getParD(level)->precursorBC.timeStepsBetweenReads;
-
-        //cycle pointers
-        real* tmp = para->getParD(level)->precursorBC.last;
-        para->getParD(level)->precursorBC.last = para->getParD(level)->precursorBC.current;
-        para->getParD(level)->precursorBC.current = para->getParD(level)->precursorBC.next;
-        para->getParD(level)->precursorBC.next = tmp;
-
-        real loadTime = nextTime * para->getScaledTimeRatio(level);
-
-        for(auto reader : para->getParH(level)->transientBCInputFileReader)
-        {   
-            reader->getNextData(para->getParH(level)->precursorBC.next, para->getParH(level)->precursorBC.numberOfPrecursorNodes, loadTime);
-        }
+        precursorBC.currentTime = precursorBC.nextTime;
+        precursorBC.nextTime = para->getParH(level)->precursorInputFileReader->getNextData(para->getParH(level)->precursorBC.next);
         cudaMemoryManager->cudaCopyPrecursorData(level);
-        para->getParD(level)->precursorBC.nPrecursorReads++;
-        para->getParH(level)->precursorBC.nPrecursorReads++;  
     }
     
-    real tRatio = real(t_level-lastTime)/para->getParD(level)->precursorBC.timeStepsBetweenReads;
-    precursorBoundaryConditionPost(para->getParD(level).get(), &para->getParD(level)->precursorBC, tRatio, para->getVelocityRatio());
+    const real deltaTPrecursor = para->getParH(level)->precursorInputFileReader->getSpacingZ();
+    const real tRatio = vf::basics::constant::c1o1 + (t_level - precursorBC.currentTime) / deltaTPrecursor;
+    precursorBoundaryConditionPost(para->getParD(level).get(), &precursorBC, tRatio, para->getVelocityRatio());
 }
 
 void BoundaryConditionKernelManager::runADNoFluxBCKernel(int level) const

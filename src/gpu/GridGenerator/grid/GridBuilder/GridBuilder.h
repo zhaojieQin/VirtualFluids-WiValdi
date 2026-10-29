@@ -128,11 +128,11 @@ public:
     virtual size_t getPressureBoundaryConditionDirection(uint level, uint indexInBoundaryConditionVector) const = 0;
 
     virtual uint getPrecursorSize(int level) const              = 0;
-    virtual void getPrecursorValues(uint* neighbor0PP, uint* neighbor0PM, uint* neighbor0MP, uint* neighbor0MM, 
-                                    real* weights0PP, real* weights0PM, real* weights0MP, real* weights0MM, 
-                                    int* indices, std::vector<SPtr<TransientBCInputFileReader>>& reader, 
-                                    int& numberOfPrecursorNodes, size_t& numberOfQuantities, uint& timeStepsBetweenReads, 
-                                    real& velocityX, real& velocityY, real& velocityZ, int level) const = 0;
+    virtual void getPrecursorValues(uint* neighbors0MM, uint* neighbors0PM, uint* neighbors0MP, uint* neighbors0PP,
+                                          real* weightsY, real* weightsZ,
+                                          uint* indices, SPtr<TransientBCInputFileReader>& reader,
+                                          uint& numberOfPrecursorNodes, size_t& numberOfQuantities, real& velocityX,
+                                          real& velocityY, real& velocityZ, int level) const = 0;
 
     virtual void getPrecursorQs(real* qs[27], int level) const  = 0;
 

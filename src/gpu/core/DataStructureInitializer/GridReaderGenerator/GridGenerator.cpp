@@ -473,90 +473,58 @@ void GridGenerator::allocArrays_BoundaryValues(const BoundaryConditionFactory* b
         const uint numberOfPrecursorValues = builder->getPrecursorSize(level);
         VF_LOG_INFO("size precursor level {}: {}", level, numberOfPrecursorValues);
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-        auto blocks = (numberOfPrecursorValues / para->getParH(level)->numberofthreads) + 1;
-        para->getParH(level)->precursorBC.sizeQ = blocks * para->getParH(level)->numberofthreads;
-        para->getParD(level)->precursorBC.sizeQ = para->getParH(level)->precursorBC.sizeQ;
-        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
         para->getParH(level)->precursorBC.numberOfBCnodes = numberOfPrecursorValues;
         para->getParD(level)->precursorBC.numberOfBCnodes = numberOfPrecursorValues;
 
-        if (numberOfPrecursorValues > 1)
-        {
-            ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-            cudaMemoryManager->cudaAllocPrecursorBC(level);
-            ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-            builder->getPrecursorValues(
-                    para->getParH(level)->precursorBC.planeNeighbor0PP, para->getParH(level)->precursorBC.planeNeighbor0PM,
-                    para->getParH(level)->precursorBC.planeNeighbor0MP, para->getParH(level)->precursorBC.planeNeighbor0MM,
-                    para->getParH(level)->precursorBC.weights0PP, para->getParH(level)->precursorBC.weights0PM,
-                    para->getParH(level)->precursorBC.weights0MP, para->getParH(level)->precursorBC.weights0MM,
-                    para->getParH(level)->precursorBC.k, para->getParH(level)->transientBCInputFileReader, para->getParH(level)->precursorBC.numberOfPrecursorNodes,
-                    para->getParH(level)->precursorBC.numberOfQuantities, para->getParH(level)->precursorBC.timeStepsBetweenReads,
-                    para->getParH(level)->precursorBC.velocityX, para->getParH(level)->precursorBC.velocityY, para->getParH(level)->precursorBC.velocityZ,
-                    level);
-            ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-            para->getParD(level)->precursorBC.numberOfPrecursorNodes = para->getParH(level)->precursorBC.numberOfPrecursorNodes;
-            para->getParD(level)->precursorBC.numberOfQuantities = para->getParH(level)->precursorBC.numberOfQuantities;
-            para->getParD(level)->precursorBC.timeStepsBetweenReads = para->getParH(level)->precursorBC.timeStepsBetweenReads;
-            para->getParD(level)->precursorBC.velocityX = para->getParH(level)->precursorBC.velocityX;
-            para->getParD(level)->precursorBC.velocityY = para->getParH(level)->precursorBC.velocityY;
-            para->getParD(level)->precursorBC.velocityZ = para->getParH(level)->precursorBC.velocityZ;
+        if (numberOfPrecursorValues == 0) continue;
 
-            for(auto& reader : para->getParH(level)->transientBCInputFileReader)
-            {
-                if(reader->getNumberOfQuantities() != para->getParD(level)->precursorBC.numberOfQuantities)
-                    throw std::runtime_error(
-                        "Number of quantities in reader and number of quantities needed for precursor don't match!");
-            }
+        cudaMemoryManager->cudaAllocPrecursorBC(level);
+        builder->getPrecursorValues(
+            para->getParH(level)->precursorBC.planeNeighbors0MM, para->getParH(level)->precursorBC.planeNeighbors0PM,
+            para->getParH(level)->precursorBC.planeNeighbors0MP, para->getParH(level)->precursorBC.planeNeighbors0PP,
+            para->getParH(level)->precursorBC.weightsY, para->getParH(level)->precursorBC.weightsZ,
+            para->getParH(level)->precursorBC.subgridDistanceIndices, para->getParH(level)->precursorInputFileReader,
+            para->getParH(level)->precursorBC.numberOfPrecursorNodes, para->getParH(level)->precursorBC.numberOfQuantities,
+            para->getParH(level)->precursorBC.velocityX, para->getParH(level)->precursorBC.velocityY,
+            para->getParH(level)->precursorBC.velocityZ, level);
+        para->getParD(level)->precursorBC.numberOfPrecursorNodes = para->getParH(level)->precursorBC.numberOfPrecursorNodes;
+        para->getParD(level)->precursorBC.numberOfQuantities = para->getParH(level)->precursorBC.numberOfQuantities;
+        para->getParD(level)->precursorBC.velocityX = para->getParH(level)->precursorBC.velocityX;
+        para->getParD(level)->precursorBC.velocityY = para->getParH(level)->precursorBC.velocityY;
+        para->getParD(level)->precursorBC.velocityZ = para->getParH(level)->precursorBC.velocityZ;
+        auto& reader = para->getParH(level)->precursorInputFileReader;
+        const real timeEndPrecursor = reader->getSpacingZ() * (reader->getNumberOfPointsZ() - 2);
+        const real timeEndSimulation = para->getTimestepEnd() * para->getTimeRatio();
+        if (timeEndPrecursor < timeEndSimulation)
+            VF_LOG_WARNING("Precursor on level {} ends after {}s, which is before simulation ends at {}s", level,
+                           timeEndPrecursor, timeEndSimulation);
 
-            cudaMemoryManager->cudaCopyPrecursorBC(level);
-            cudaMemoryManager->cudaAllocPrecursorData(level);
-            para->getParD(level)->precursorBC.streamIndex = para->getStreamManager()->registerAndLaunchStream(CudaStreamIndex::Precursor);
-            
+        // the precursor advances by at most one plane per time step of the level
+        const real timeStepPrecursor = reader->getSpacingZ();
+        const real timeStepLevel = para->getScaledTimeRatio(level);
+        if (timeStepPrecursor < timeStepLevel * (c1o1 - c1o100))
+            throw std::runtime_error("Time step of precursor on level " + std::to_string(level) + " (" +
+                                     std::to_string(timeStepPrecursor) +
+                                     "s) is smaller than the time step of the simulation on this level (" +
+                                     std::to_string(timeStepLevel) + "s)");
 
-            // read first timestep of precursor into next and copy to next on device
-            for(auto& reader : para->getParH(level)->transientBCInputFileReader)
-            {
-                reader->getNextData(para->getParH(level)->precursorBC.next, para->getParH(level)->precursorBC.numberOfPrecursorNodes, 0);
-            }
+        if(reader->getNumberOfQuantities() != para->getParD(level)->precursorBC.numberOfQuantities)
+            throw std::runtime_error("Number of quantities in reader and number of quantities needed for precursor don't match!");
 
-            cudaMemoryManager->cudaCopyPrecursorData(level);
+        cudaMemoryManager->cudaCopyPrecursorBC(level);
+        cudaMemoryManager->cudaAllocPrecursorData(level);
+        para->getParD(level)->precursorBC.streamIndex = para->getStreamManager()->registerAndLaunchStream(CudaStreamIndex::Precursor);
 
-            //switch next with last pointers
-            real* tmp = para->getParD(level)->precursorBC.last;
-            para->getParD(level)->precursorBC.last = para->getParD(level)->precursorBC.next;
-            para->getParD(level)->precursorBC.next = tmp;
+        reader->getNextData(para->getParH(level)->precursorBC.next);
+        cudaMemoryManager->cudaCopyPrecursorData(level);
+        std::swap(para->getParD(level)->precursorBC.last, para->getParD(level)->precursorBC.next);
 
-            //read second timestep of precursor into next and copy next to device
-            real nextTime = para->getParD(level)->precursorBC.timeStepsBetweenReads * para->getScaledTimeRatio(level);
-            for(auto& reader : para->getParH(level)->transientBCInputFileReader)
-            {
-                reader->getNextData(para->getParH(level)->precursorBC.next, para->getParH(level)->precursorBC.numberOfPrecursorNodes, nextTime);
-            }
+        para->getParD(level)->precursorBC.currentTime = reader->getNextData(para->getParH(level)->precursorBC.next);
+        cudaMemoryManager->cudaCopyPrecursorData(level);
+        std::swap(para->getParD(level)->precursorBC.current, para->getParD(level)->precursorBC.next);
 
-            cudaMemoryManager->cudaCopyPrecursorData(level);
-
-            para->getParD(level)->precursorBC.nPrecursorReads = 1;
-
-
-            //switch next with current pointers
-            tmp = para->getParD(level)->precursorBC.current;
-            para->getParD(level)->precursorBC.current = para->getParD(level)->precursorBC.next;
-            para->getParD(level)->precursorBC.next = tmp;
-
-            //start usual cycle of loading, i.e. read velocities of timestep after current and copy asynchronously to device
-            for(auto& reader : para->getParH(level)->transientBCInputFileReader)
-            {
-                reader->getNextData(para->getParH(level)->precursorBC.next, para->getParH(level)->precursorBC.numberOfPrecursorNodes, 2*nextTime);
-            }
-
-            cudaMemoryManager->cudaCopyPrecursorData(level);
-
-            para->getParD(level)->precursorBC.nPrecursorReads = 2;
-            ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-            
-        }
-        //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        para->getParD(level)->precursorBC.nextTime = reader->getNextData(para->getParH(level)->precursorBC.next);    
+        cudaMemoryManager->cudaCopyPrecursorData(level);            
     }
 
 

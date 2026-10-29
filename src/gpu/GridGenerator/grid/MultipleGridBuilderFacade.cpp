@@ -379,13 +379,13 @@ void MultipleGridBuilderFacade::setSurfaceLayerBoundaryCondition(SideType sideTy
     });
 }
 void MultipleGridBuilderFacade::setPrecursorBoundaryCondition(SideType sideType, SPtr<FileCollection> fileCollection,
-                                                              int timeStepsBetweenReads, bool cycleFiles, real velocityX, real velocityY,
-                                                              real velocityZ,
+                                                              bool cycleFiles, real velocityX, real velocityY,
+                                                              real velocityZ, real shiftY, real shiftZ,
                                                               std::vector<uint> fileLevelToGridLevelMap) const
 {
     setBoundaryCondition(sideType, [&]() {
-        gridBuilder->setPrecursorBoundaryCondition(sideType, fileCollection, timeStepsBetweenReads, cycleFiles, velocityX, velocityY,
-                                                   velocityZ, fileLevelToGridLevelMap);
+        gridBuilder->setPrecursorBoundaryCondition(sideType, fileCollection, cycleFiles, velocityX, velocityY,
+                                                   velocityZ, shiftY, shiftZ, fileLevelToGridLevelMap);
     });
 }
 

@@ -33,10 +33,11 @@
 #ifndef TRANSIENTBCSETTER_H_
 #define TRANSIENTBCSETTER_H_
 
-#include "constants/NumericConstants.h"
-#include <cmath>
-#include <future>
+#include <array>
+#include <numeric>
+#include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <basics/DataTypes.h>
@@ -70,41 +71,50 @@ public:
     fileName(std::move(fileName))
     {
         readHeader();
-        this->loaded = false;
         // printFileInfo();
     };
 
-    void getData(real* data, uint numberOfNodes, const std::vector<uint>& readIndices, const std::vector<uint>& writeIndices, uint offsetRead, uint offsetWrite);
+    void getData(real* data, uint numberOfNodes, const std::vector<uint>& readIndices, const std::vector<uint>& writeIndices, uint offsetRead);
     bool markNANs(const std::vector<uint>& readIndices) const;
-    bool inBoundingBox(real posX, real posY, real posZ) const{return  inXBounds(posX) && inYBounds(posY) && inZBounds(posZ); };
-    bool inXBounds(real posX) const{ return posX<=maxX && posX>=minX; };
-    bool inYBounds(real posY) const{ return posY<=maxY && posY>=minY; };
-    bool inZBounds(real posZ) const{ return posZ<=maxZ && posZ>=minZ; };
-    int findNeighborMMM(real posX, real posY, real posZ) const{ const int idx = getLinearIndex(getIdxM00(posX)  , getIdx0M0(posY)  , getIdx00M(posZ)  ); return (idx>=0) && (idx<nx*ny*nz) ? idx : -1; };
-    int findNeighborMMP(real posX, real posY, real posZ) const{ const int idx = getLinearIndex(getIdxM00(posX)  , getIdx0M0(posY)  , getIdx00M(posZ)+1); return (idx>=0) && (idx<nx*ny*nz) ? idx : -1; };
-    int findNeighborMPM(real posX, real posY, real posZ) const{ const int idx = getLinearIndex(getIdxM00(posX)  , getIdx0M0(posY)+1, getIdx00M(posZ)  ); return (idx>=0) && (idx<nx*ny*nz) ? idx : -1; };
-    int findNeighborMPP(real posX, real posY, real posZ) const{ const int idx = getLinearIndex(getIdxM00(posX)  , getIdx0M0(posY)+1, getIdx00M(posZ)+1); return (idx>=0) && (idx<nx*ny*nz) ? idx : -1; };
-    int findNeighborPMM(real posX, real posY, real posZ) const{ const int idx = getLinearIndex(getIdxM00(posX)+1, getIdx0M0(posY)  , getIdx00M(posZ)  ); return (idx>=0) && (idx<nx*ny*nz) ? idx : -1; };
-    int findNeighborPMP(real posX, real posY, real posZ) const{ const int idx = getLinearIndex(getIdxM00(posX)+1, getIdx0M0(posY)  , getIdx00M(posZ)+1); return (idx>=0) && (idx<nx*ny*nz) ? idx : -1; };
-    int findNeighborPPM(real posX, real posY, real posZ) const{ const int idx = getLinearIndex(getIdxM00(posX)+1, getIdx0M0(posY)+1, getIdx00M(posZ)  ); return (idx>=0) && (idx<nx*ny*nz) ? idx : -1; };
-    int findNeighborPPP(real posX, real posY, real posZ) const{ const int idx = getLinearIndex(getIdxM00(posX)+1, getIdx0M0(posY)+1, getIdx00M(posZ)+1); return (idx>=0) && (idx<nx*ny*nz) ? idx : -1; };
-    int getIdxX(int linearIdx) const{ return linearIdx%nx;};
-    int getIdxY(int linearIdx) const{ return (linearIdx/nx)%ny;};
-    int getIdxZ(int linearIdx) const{ return linearIdx/(nx*ny); };
-    real getX(int linearIdx) const{ return getIdxX(linearIdx)*deltaX+minX; };
-    real getY(int linearIdx) const{ return getIdxY(linearIdx)*deltaY+minY; };
-    real getZ(int linearIdx) const{ return getIdxZ(linearIdx)*deltaZ+minZ; };
-    int getIdxM00(real posX) const{ return (posX-minX)/deltaX; };
-    int getIdx0M0(real posY) const{ return (posY-minY)/deltaY; };
-    int getIdx00M(real posZ) const{ return (posZ-minZ)/deltaZ; };
-    int getClosestIdxX(real posX) const{ const int x = round((posX-minX)/deltaX); return x>nx ? nx : (x<0 ? 0 : x);};
-    int getClosestIdxY(real posY) const{ const int y = round((posY-minY)/deltaY); return y>ny ? ny : (y<0 ? 0 : y);};
-    int getClosestIdxZ(real posZ) const{ const int z = round((posZ-minZ)/deltaZ); return z>nz ? nz : (z<0 ? 0 : z);};
-    int getLinearIndex(int idxX, int idxY, int idxZ) const{ return idxX + nx*(idxY+ny*idxZ); };
-    int getNumberOfPointsInXYPlane() const{ return nx*ny; }
-    int getNumberOfPointsInYZPlane() const{ return ny*nz; }
-    int getNumberOfPointsInXZPlane() const{ return nx*nz; }
-    int getNumberOfPoints() const{ return nx*ny*nz; }
+    bool inBoundingBox(real posX, real posY, real posZ) const;
+    bool inXBounds(real posX) const;
+    bool inYBounds(real posY) const;
+    bool inZBounds(real posZ) const;
+    uint findClosestNeighbor(real posX, real posY, real posZ) const ;
+    uint findNeighborMMM(real posX, real posY, real posZ) const;
+    uint findNeighborMMP(real posX, real posY, real posZ) const;
+    uint findNeighborMPM(real posX, real posY, real posZ) const;
+    uint findNeighborMPP(real posX, real posY, real posZ) const;
+    uint findNeighborPMM(real posX, real posY, real posZ) const;
+    uint findNeighborPMP(real posX, real posY, real posZ) const;
+    uint findNeighborPPM(real posX, real posY, real posZ) const;
+    uint findNeighborPPP(real posX, real posY, real posZ) const;
+    uint getIdxX(uint linearIdx) const;
+    uint getIdxY(uint linearIdx) const;
+    uint getIdxZ(uint linearIdx) const;
+    real getX(uint linearIdx) const;
+    real getY(uint linearIdx) const;
+    real getZ(uint linearIdx) const;
+    real getOriginX() const { return minX; }
+    real getOriginY() const { return minY; }
+    real getOriginZ() const { return minZ; }
+    real getPosX(uint indexX) const { return minX + indexX * deltaX;};
+    real getPosY(uint indexY) const { return minY + indexY * deltaY;};
+    real getPosZ(uint indexZ) const { return minZ + indexZ * deltaZ;};
+    uint getIdxM00(real posX) const;
+    uint getIdx0M0(real posY) const;
+    uint getIdx00M(real posZ) const;
+    real getSpacingX() const { return deltaX; };
+    real getSpacingY() const { return deltaY; };
+    real getSpacingZ() const { return deltaZ; };
+    uint getNumberOfPointsX() const { return nx; };
+    uint getNumberOfPointsY() const { return ny; };
+    uint getNumberOfPointsZ() const { return nz; };
+    uint getLinearIndex(uint idxX, uint idxY, uint idxZ) const;
+    uint getNumberOfPointsInXYPlane() const;
+    uint getNumberOfPointsInYZPlane() const;
+    uint getNumberOfPointsInXZPlane() const;
+    uint getNumberOfPoints() const;
     size_t getNumberOfQuantities(){ return quantities.size(); }
     void loadFile();
     void unloadFile();
@@ -115,30 +125,28 @@ private:
     void readHeader();
     void printFileInfo();
 
-public:
-
 private:
     std::string fileName;
     real minX, maxX, minY, maxY, minZ, maxZ;
     real deltaX, deltaY, deltaZ;
-    int nx, ny, nz;
+    uint nx, ny, nz;
     std::vector<Quantity> quantities;
-    bool loaded;
+    bool loaded{};
 };
 
 class FileCollection
 {
 public:
-    FileCollection(std::string path, std::string prefix): path(fixPath(std::move(path))), prefix(std::move(prefix)){};
-
+    FileCollection(std::string path, std::string prefix, bool periodicY = false, bool periodicZ = false)
+        : path(fixPath(std::move(path))), prefix(std::move(prefix)), periodicY(periodicY), periodicZ(periodicZ) {};
     virtual ~FileCollection() = default;
 
-    virtual size_t getNumberOfQuantities() = 0;
-
     virtual TransientBCFileType getFileType() = 0;
-
+    bool isPeriodicY() const { return periodicY; }
+    bool isPeriodicZ() const { return periodicZ; }
 protected:
     const std::string path, prefix;
+    const bool periodicY, periodicZ;
 private:
     static std::string fixPath(std::string path)
     {
@@ -152,15 +160,13 @@ private:
 class VTKFileCollection : public FileCollection
 {
 public:
-    VTKFileCollection(const std::string& path, const std::string& prefix): 
-    FileCollection(path, prefix)
+    VTKFileCollection(const std::string& path, const std::string& prefix, bool periodicY, bool periodicZ): 
+    FileCollection(path, prefix, periodicY, periodicZ)
     {
         findFiles();
     };
 
     TransientBCFileType getFileType() override{ return TransientBCFileType::VTK; };
-    size_t getNumberOfQuantities() override{ return files[0][0][0].getNumberOfQuantities(); }
-    
 
 private:
     void findFiles();
@@ -182,53 +188,86 @@ public:
 class TransientBCInputFileReader
 {
 public:
-    TransientBCInputFileReader(size_t nQuantities, bool cycleFiles) : nQuantities(nQuantities), cycleFiles(cycleFiles) {};
+    TransientBCInputFileReader(size_t nQuantities, bool cycleFiles, bool periodicY, bool periodicZ) : nQuantities(nQuantities), cycleFiles(cycleFiles), periodicY(periodicY), periodicZ(periodicZ) {};
     virtual ~TransientBCInputFileReader() = default;
 
-    virtual void getNextData(real* data, uint numberOfNodes, real time)=0;
+    virtual real getNextData(real* data)=0;
     virtual void fillArrays(std::vector<real>& coordsY, std::vector<real>& coordsZ)=0;
-    uint getNPoints() const{ return nPoints; };
     uint getNPointsRead() const{ return nPointsRead; };
     size_t getNumberOfQuantities() const{ return nQuantities; };
-    void setWritingOffset(uint offset){ this->writingOffset = offset; }
-    void getNeighbors(uint* neighbor0PP, uint* neighbor0PM, uint* neighbor0MP, uint* neighbor0MM);
-    void getWeights(real* _weights0PP, real* _weights0PM, real* _weights0MP, real* _weights0MM);
-
+    void getNeighbors(uint* neighbors0MM, uint* neighbors0PM, uint* neighbors0MP, uint* neighbors0PP);
+    void getWeights(real* weightsY, real* weightsZ);
+    virtual real getSpacingX() = 0;
+    virtual real getSpacingY() = 0;
+    virtual real getSpacingZ() = 0;
+    virtual uint getNumberOfPointsX()= 0;
+    virtual uint getNumberOfPointsY()= 0;
+    virtual uint getNumberOfPointsZ()= 0;
+    void addShift(real shiftInY, real shiftInZ) { shiftY=shiftInY;  shiftZ=shiftInZ;}
 public:
-    std::vector<uint> planeNeighbor0PP,  planeNeighbor0PM, planeNeighbor0MP, planeNeighbor0MM;
-    std::vector<real> weights0PP, weights0PM, weights0MP,  weights0MM;
+    std::vector<uint> planeNeighbors0MM, planeNeighbors0PM, planeNeighbors0MP, planeNeighbors0PP;
+    std::vector<real> weightsY, weightsZ;
 
 protected:
-    uint nPoints { 0 }, nPointsRead { 0 }, writingOffset { 0 }, nReads { 0 };
+    uint nPointsRead {};
     const size_t nQuantities;
     const bool cycleFiles;
+    real shiftY{}, shiftZ{};
+    const bool periodicY, periodicZ;
 };
 
 
 class VTKReader : public TransientBCInputFileReader
 {
 public:
-    VTKReader(const SPtr<VTKFileCollection>& fileCollection, uint readLevel, bool cycleFiles)
-        : fileCollection(fileCollection), readLevel(readLevel),
-          TransientBCInputFileReader(fileCollection->getNumberOfQuantities(), cycleFiles) {};
-    void getNextData(real* data, uint numberOfNodes, real time) override;
+    VTKReader(std::vector<std::vector<VTKFile>> files, bool cycleFiles, bool periodicY, bool periodicZ)
+        : TransientBCInputFileReader(files[0][0].getNumberOfQuantities(), cycleFiles, periodicY, periodicZ), files(files) {
+            if(files.empty())
+                throw std::runtime_error("Files passed to VTKReader is empty!");
+            if(files[0].empty())
+                throw std::runtime_error("No timesteps for ID 0");
+            if((this->periodicY || this->periodicZ) && files.size() > 1)
+                throw std::runtime_error("For now, only one ID per level allowed for periodic VTKFileCollection!");
+        };
+    ~VTKReader(){
+        if(readingThread.joinable())
+            readingThread.join();
+    }
+    real getNextData(real* data) override;
     void fillArrays(std::vector<real>& coordsY, std::vector<real>& coordsZ) override;
-
+    real getSpacingX() override { return files[0][0].getSpacingX(); }
+    real getSpacingY() override { return files[0][0].getSpacingY(); }
+    real getSpacingZ() override { return files[0][0].getSpacingZ(); }
+    uint getNumberOfPointsX() override { return files[0][0].getNumberOfPointsX(); }
+    uint getNumberOfPointsY() override { return files[0][0].getNumberOfPointsY(); }
+    uint getNumberOfPointsZ() override { return std::accumulate(files[0].begin(), files[0].end(), uint{}, [](uint sum, const VTKFile& file){return sum+file.getNumberOfPointsZ();});}
+    
 private:
-    uint getWriteIndex(int level, int id, int linearIndex);
+    struct FileIndex
+    {
+        size_t fileID;
+        uint linearIndex;
+    };
+
+    uint getWriteIndex(size_t id, uint linearIndex, uint& globalWriteIndex);
     void initializeIndexVectors();
+    void loadNextFile();
+    bool searchAndAddPoint(real posX, real posY, uint& globalWriteIndex);
+    void addPoint(const std::array<FileIndex, 4>& neighbors, real weightY, real weightZ, uint& globalWriteIndex);
+    size_t getNextFileIndex();
 
 private:
-    std::vector<std::vector<std::vector<uint>>> readIndices, writeIndices;
-    std::vector<std::vector<size_t>> nFile;
-    SPtr<VTKFileCollection> fileCollection;
-    uint readLevel;
-    real startTime { vf::basics::constant::c0o1 };
-    std::future<void> read = std::async([]() {});
+    std::vector<std::vector<uint>> readIndices, writeIndices;
+    size_t currentFileIndex {};
+    std::vector<std::vector<VTKFile>> files;
+    uint nextTimestepInFile{};
+    real startTime{};
+    std::thread readingThread;
+    bool nextFileIsLoading {};
 };
 
-SPtr<FileCollection> createFileCollection(const std::string& path, const std::string& prefix, TransientBCFileType type);
-SPtr<TransientBCInputFileReader> createReaderForCollection(SPtr<FileCollection> fileCollection, uint readLevel,
+SPtr<FileCollection> createFileCollection(const std::string& path, const std::string& prefix, TransientBCFileType type, bool periodicY=false, bool periodicZ=false);
+SPtr<TransientBCInputFileReader> createReaderForCollection(const SPtr<FileCollection>& fileCollection, uint readLevel,
                                                            bool cycleFiles);
 
 }

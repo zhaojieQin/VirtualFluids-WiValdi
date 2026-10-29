@@ -35,6 +35,7 @@
 
 #include <functional>
 #include <numeric>
+#include <stdexcept>
 #include <optional>
 #include <stdio.h>
 #include <iostream>
@@ -411,8 +412,8 @@ void LevelGridBuilder::setNoSlipGeometryBoundaryCondition()
     }
 }
 
-void LevelGridBuilder::setPrecursorBoundaryCondition(SideType sideType, SPtr<FileCollection> fileCollection, int timeStepsBetweenReads, bool cycleFiles,
-                                                        real velocityX, real velocityY, real velocityZ, std::vector<uint> fileLevelToGridLevelMap)
+void LevelGridBuilder::setPrecursorBoundaryCondition(SideType sideType, SPtr<FileCollection> fileCollection, bool cycleFiles,
+                                                        real velocityX, real velocityY, real velocityZ, real shiftY, real shiftZ, std::vector<uint> fileLevelToGridLevelMap)
 {
     if(fileLevelToGridLevelMap.empty())
     {
@@ -430,13 +431,19 @@ void LevelGridBuilder::setPrecursorBoundaryCondition(SideType sideType, SPtr<Fil
 
     for (uint level = 0; level < getNumberOfGridLevels(); level++)
     {
-        auto reader = createReaderForCollection(fileCollection, fileLevelToGridLevelMap[level], cycleFiles);
-        SPtr<PrecursorBoundaryCondition> precursorBoundaryCondition = PrecursorBoundaryCondition::make( reader, timeStepsBetweenReads, velocityX, velocityY, velocityZ);
+        SPtr<PrecursorBoundaryCondition> precursorBoundaryCondition = PrecursorBoundaryCondition::make(velocityX, velocityY, velocityZ);
 
         auto side = SideFactory::make(sideType);
 
         precursorBoundaryCondition->side = side;
         precursorBoundaryCondition->side->addIndices(grids, level, precursorBoundaryCondition);
+
+        if (precursorBoundaryCondition->indices.empty())
+            continue;
+
+        auto reader = createReaderForCollection(fileCollection, fileLevelToGridLevelMap[level], cycleFiles);
+        reader->addShift(shiftY, shiftZ);
+        precursorBoundaryCondition->setReader(reader);
 
         boundaryConditions[level]->precursorBoundaryConditions.push_back(precursorBoundaryCondition);
 
@@ -880,58 +887,42 @@ uint LevelGridBuilder::getPrecursorSize(int level) const
     return size;
 }
 
-void LevelGridBuilder::getPrecursorValues(  uint* neighbor0PP, uint* neighbor0PM, uint* neighbor0MP, uint* neighbor0MM,
-                                            real* weights0PP, real* weights0PM, real* weights0MP, real* weights0MM,
-                                            int* indices, std::vector<SPtr<TransientBCInputFileReader>>& reader,
-                                            int& numberOfPrecursorNodes, size_t& numberOfQuantities, uint& timeStepsBetweenReads,
-                                            real& velocityX, real& velocityY, real& velocityZ, int level) const
+void LevelGridBuilder::getPrecursorValues(uint* neighbors0MM, uint* neighbors0PM, uint* neighbors0MP, uint* neighbors0PP,
+                                          real* weightsY, real* weightsZ, 
+                                          uint* indices, SPtr<TransientBCInputFileReader>& reader,
+                                          uint& numberOfPrecursorNodes, size_t& numberOfQuantities, real& velocityX,
+                                          real& velocityY, real& velocityZ, int level) const
 {
-    uint allIndicesCounter = 0;
-    uint allNodesCounter = 0;
-    uint tmpTimeStepsBetweenReads = 0;
-    size_t tmpNumberOfQuantities = 0;
 
-    for (auto& boundaryCondition : boundaryConditions[level]->precursorBoundaryConditions)
-    {
-        if( tmpTimeStepsBetweenReads == 0 )
-            tmpTimeStepsBetweenReads = boundaryCondition->timeStepsBetweenReads;
-        if( tmpTimeStepsBetweenReads != boundaryCondition->timeStepsBetweenReads )
-            throw std::runtime_error("All precursor boundary conditions must have the same timeStepsBetweenReads value");
-        auto BCreader = boundaryCondition->getReader();
-        BCreader->setWritingOffset(allIndicesCounter);
-        reader.push_back(BCreader);
+    if (boundaryConditions[level]->precursorBoundaryConditions.size() != 1)
+        throw std::runtime_error("Need exactly 1 precursor boundary condition");
 
-        std::vector<real> y, z;
+    auto& boundaryCondition = boundaryConditions[level]->precursorBoundaryConditions[0];
+    uint indicesCounter = 0;
+    auto BCreader = boundaryCondition->getReader();
+    reader = BCreader;
+
+    std::vector<real> y, z;
+    for (uint i = 0; i < boundaryCondition->indices.size(); i++) {
+        indices[indicesCounter] = grids[level]->getSparseIndex(boundaryCondition->indices[i]) + 1;
         real xTmp, yTmp, zTmp;
-        for(uint i = 0; i<boundaryCondition->indices.size(); i++)
-        {
-            indices[allIndicesCounter] = grids[level]->getSparseIndex(boundaryCondition->indices[i]) + 1;
-            grids[level]->transIndexToCoords(boundaryCondition->indices[i], xTmp, yTmp, zTmp);
-            y.push_back(yTmp);
-            z.push_back(zTmp);
-            allIndicesCounter++;
-        }
-        BCreader->fillArrays(y, z);
-        BCreader->getNeighbors(neighbor0PP, neighbor0PM, neighbor0MP, neighbor0MM);
-        BCreader->getWeights(weights0PP, weights0PM, weights0MP, weights0MM);
-        if(tmpNumberOfQuantities == 0)
-            tmpNumberOfQuantities = BCreader->getNumberOfQuantities();
-        if(tmpNumberOfQuantities != BCreader->getNumberOfQuantities())
-            throw std::runtime_error("All precursor files must have the same quantities.");
-        allNodesCounter += BCreader->getNPointsRead();
-        velocityX = boundaryCondition->getVelocityX();
-        velocityY = boundaryCondition->getVelocityY();
-        velocityZ = boundaryCondition->getVelocityZ();
+        grids[level]->transIndexToCoords(boundaryCondition->indices[i], xTmp, yTmp, zTmp);
+        y.push_back(yTmp);
+        z.push_back(zTmp);
+        indicesCounter++;
     }
-    numberOfPrecursorNodes = allNodesCounter;
+    BCreader->fillArrays(y, z);
+    BCreader->getNeighbors(neighbors0MM, neighbors0PM, neighbors0MP, neighbors0PP);
+    BCreader->getWeights(weightsY, weightsZ);
 
-    if (tmpTimeStepsBetweenReads == 0)
-        throw std::runtime_error("timeStepsBetweenReads of precursor needs to be larger than 0.");
-    timeStepsBetweenReads = tmpTimeStepsBetweenReads;
+    numberOfPrecursorNodes = BCreader->getNPointsRead();
+    velocityX = boundaryCondition->getVelocityX();
+    velocityY = boundaryCondition->getVelocityY();
+    velocityZ = boundaryCondition->getVelocityZ();
 
-    if (tmpNumberOfQuantities == 0)
+    if (BCreader->getNumberOfQuantities() <= 0)
         throw std::runtime_error("Number of quantities in precursor needs to be larger than 0.");
-    numberOfQuantities = tmpNumberOfQuantities;
+    numberOfQuantities = BCreader->getNumberOfQuantities();
 }
 
 void LevelGridBuilder::getPrecursorQs(real* qs[27], int level) const
