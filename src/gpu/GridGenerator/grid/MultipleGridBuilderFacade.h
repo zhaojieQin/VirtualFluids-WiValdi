@@ -46,6 +46,7 @@
 #include <basics/geometry3d/Axis.h>
 
 #include "GbSpatialData3D.h"
+#include "geometries/BoundingBox/BoundingBox.h"
 #include "grid/BoundaryConditions/Side.h"
 #include "utilities/communication.h"
 
@@ -143,6 +144,7 @@ public:
     void setPeriodicShiftOnYBoundaryInZDirection(real shift);
     void setPeriodicShiftOnZBoundaryInXDirection(real shift);
     void setPeriodicShiftOnZBoundaryInYDirection(real shift);
+    SPtr<BoundingBox> getSubDomainBox() const;
 
     SPtr<MultipleGridBuilder> getGridBuilder() const;
 

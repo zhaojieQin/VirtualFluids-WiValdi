@@ -31,6 +31,7 @@
 //! \author Konstantin Kutscher
 //=======================================================================================
 #include "metis.h"
+#include <algorithm>
 #if defined VF_MPI
 #if defined (_WIN32) || defined (_WIN64)
    #include <Winsock2.h>
@@ -42,6 +43,7 @@
 
 #include <mpi.h>
 
+#include <array>
 #include <sstream>
 
 #include <logger/Logger.h>
@@ -257,38 +259,24 @@ double MPICommunicator::reduceSum(double quantityPerProcess) const
 
 int MPICommunicator::mapCudaDevicesOnHosts(const std::vector<unsigned int> &devices, int numberOfDevices) const
 {
-    int device        = -1;
-    char *host        = (char *)malloc(sizeof(char) * getNumberOfProcesses() * 255);
-    unsigned int *map = (unsigned int *)malloc(sizeof(unsigned int) * getNumberOfProcesses());
+    constexpr int sizeHostName = 255;
+    using HostnameType = std::array<char, sizeHostName>;
+    std::vector<HostnameType> host(getNumberOfProcesses());
 
-    char hostname[255];
-    gethostname(hostname, 254);
-    hostname[254] = 0;
+    HostnameType hostname;
+    gethostname(hostname.data(), sizeHostName-1);
+    hostname[sizeHostName-1] = 0;
 
-    MPI_Gather(hostname, 255, MPI_BYTE, host, 255, MPI_BYTE, 0, MPI_COMM_WORLD);
+    MPI_Allgather(hostname.data(), sizeHostName, MPI_BYTE, host.data(), sizeHostName, MPI_BYTE, MPI_COMM_WORLD);
 
-    int i, j;
-    if (isRoot()) {
-        for (i = 0; i < getNumberOfProcesses(); i++) {
-            int counter = 0;
-            for (j = 0; j < i; j++) {
-                if (strcmp(&host[i * 255], &host[j * 255]) == 0)
-                    counter++;
-            }
-            if (counter >= numberOfDevices) {
-                VF_LOG_CRITICAL("More processes than GPUs!");
-                exit(1);
-            }
-            map[i] = devices[counter];
-        }
+    const int counter = (int)std::count(host.begin(), host.begin() + this->getProcessID(), hostname);
+
+    if (counter >= numberOfDevices) {
+        VF_LOG_CRITICAL("More processes than GPUs on {}!", hostname.data());
+        exit(1);
     }
-
-    MPI_Scatter(map, 1, MPI_UNSIGNED, &device, 1, MPI_UNSIGNED, 0, MPI_COMM_WORLD);
-
-    VF_LOG_INFO("Rank: {} runs on host: {} with GPU: {}", getProcessID(), hostname, device);
-
-    free(map);
-    free(host);
+    const uint device = devices[counter];
+    VF_LOG_INFO("Rank: {} runs on host: {} with GPU: {}", this->getProcessID(), hostname.data(), device);
     return device;
 }
 

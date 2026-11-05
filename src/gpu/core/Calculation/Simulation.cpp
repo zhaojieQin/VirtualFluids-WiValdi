@@ -146,6 +146,11 @@ void Simulation::init(GridProvider &gridProvider, const BoundaryConditionFactory
 {
     gridProvider.initalGridInformations();
 
+    if(para->getMaxDev() == -1)
+    {
+        para->setMaxDev(vf::cuda::getDeviceCount());
+        para->setDevices(vf::cuda::getAllAvailableDevices());
+    }
     const int deviceId = communicator.mapCudaDevicesOnHosts(para->getDevices(), para->getMaxDev());
 
     vf::cuda::verifyAndSetDevice(deviceId);

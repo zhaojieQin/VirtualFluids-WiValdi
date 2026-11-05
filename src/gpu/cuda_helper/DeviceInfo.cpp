@@ -38,19 +38,33 @@
 #include <cuda_runtime.h>
 
 #include <logger/Logger.h>
+#include <numeric>
 
 namespace vf::cuda
 {
 
+
+int getDeviceCount()
+{
+    int deviceCount = 0;
+    cudaError_t errorId = cudaGetDeviceCount(&deviceCount);
+    if(errorId != cudaSuccess)
+        VF_LOG_CRITICAL("Error while accessing the device count: {}", cudaGetErrorString(errorId));
+    return deviceCount;
+}
+
+std::vector<uint> getAllAvailableDevices()
+{
+    std::vector<uint> devices(static_cast<size_t>(getDeviceCount()));
+    std::iota(devices.begin(), devices.end(), 0);
+    return devices;
+}
+
 void verifyNumberOfDevices(int deviceId)
 {
-    int device_count = 0;
-    cudaError_t errorId = cudaGetDeviceCount(&device_count);
-    if(errorId != cudaSuccess) {
-        VF_LOG_CRITICAL("Device {}: Error while accessing the device count: {}", deviceId, cudaGetErrorString(errorId));
-    }
-    if (deviceId > device_count) {
-        throw std::runtime_error("chosen gpudevice >=  device_count ... exiting\n");
+    const int deviceCount = getDeviceCount();
+    if (deviceId > deviceCount) {
+        throw std::runtime_error("chosen gpudevice >=  deviceCount ... exiting\n");
     }
 }
 

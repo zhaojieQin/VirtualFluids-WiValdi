@@ -399,6 +399,7 @@ public:
     void setCalcCp(bool calcCp);
     void setTimeCalcMedStart(int CalcMedStart);
     void setTimeCalcMedEnd(int CalcMedEnd);
+    //! \brief set the number of GPUs. If set to -1, automatically determine all available GPUs in the system.
     void setMaxDev(int maxdev);
     void setMyID(int myid);
     void setNumprocs(int numprocs);
@@ -487,6 +488,7 @@ public:
     void setIsBodyForce(bool isBodyForce);
     void setAllNodesAllFeatures(bool allNodesAllFeatures);
     void setclockCycleForMeasurePoints(real clockCycleForMeasurePoints);
+    //! \brief sets GPU devices to use. If maxdev is -1, all GPUs found in the system will be set.
     void setDevices(std::vector<uint> devices);
     void setGridX(std::vector<int> GridX);
     void setGridY(std::vector<int> GridY);

@@ -70,7 +70,13 @@ namespace gpu_bindings::grid_generator
         // .value("PZ", CommunicationDirections::PZ);
 
         py::class_<BoundingBox, std::shared_ptr<BoundingBox>>(gridGeneratorModule, "BoundingBox")
-        .def(py::init<real, real, real, real, real, real>(), py::arg("min_x"), py::arg("max_x"), py::arg("min_y"), py::arg("max_y"), py::arg("min_z"), py::arg("max_z"));
+        .def(py::init<real, real, real, real, real, real>(), py::arg("min_x"), py::arg("max_x"), py::arg("min_y"), py::arg("max_y"), py::arg("min_z"), py::arg("max_z"))
+        .def_property_readonly("min_x", [](BoundingBox& bob){ return bob.minX; })
+        .def_property_readonly("max_x", [](BoundingBox& bob){ return bob.maxX; })
+        .def_property_readonly("min_y", [](BoundingBox& bob){ return bob.minY; })
+        .def_property_readonly("max_y", [](BoundingBox& bob){ return bob.maxY; })
+        .def_property_readonly("min_z", [](BoundingBox& bob){ return bob.minZ; })
+        .def_property_readonly("max_z", [](BoundingBox& bob){ return bob.maxZ; });
 
         py::class_<Object, std::shared_ptr<Object>>(gridGeneratorModule, "Object");
         
@@ -138,7 +144,8 @@ namespace gpu_bindings::grid_generator
         .def("build_grids", &MultipleGridBuilder::buildGrids, py::arg("enable_thin_walls"))
         .def("set_subdomain_box", &MultipleGridBuilder::setSubDomainBox, py::arg("bounding_box"))
         .def("find_communication_indices", &MultipleGridBuilder::findCommunicationIndices, py::arg("direction"), py::arg("do_shift")=false)
-        .def("set_number_of_layers", &MultipleGridBuilder::setNumberOfLayers, py::arg("number_of_layers_fine"), py::arg("number_of_layers_between_levels"));
+        .def("set_number_of_layers", &MultipleGridBuilder::setNumberOfLayers, py::arg("number_of_layers_fine"), py::arg("number_of_layers_between_levels"))
+        .def("get_subdomain_box", &MultipleGridBuilder::getSubDomainBox);
         
         py::class_<MultipleGridBuilderFacade, std::shared_ptr<MultipleGridBuilderFacade>>(gridGeneratorModule, "MultipleGridBuilderFacade")
         .def(py::init<std::shared_ptr<GridDimensions>, std::optional<real>>(), py::arg("grid_dimensions"), py::arg("overlap_of_subdomains")=std::nullopt)
@@ -177,6 +184,7 @@ namespace gpu_bindings::grid_generator
         .def("set_periodic_shift_on_y_boundary_in_z_direction", &MultipleGridBuilderFacade::setPeriodicShiftOnYBoundaryInZDirection, py::arg("shift"))
         .def("set_periodic_shift_on_z_boundary_in_x_direction", &MultipleGridBuilderFacade::setPeriodicShiftOnZBoundaryInXDirection, py::arg("shift"))
         .def("set_periodic_shift_on_z_boundary_in_y_direction", &MultipleGridBuilderFacade::setPeriodicShiftOnZBoundaryInYDirection, py::arg("shift"))
-        .def("get_grid_builder", &MultipleGridBuilderFacade::getGridBuilder);
+        .def("get_grid_builder", &MultipleGridBuilderFacade::getGridBuilder)
+        .def("get_subdomain_box", &MultipleGridBuilderFacade::getSubDomainBox);
     }
 }
