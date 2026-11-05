@@ -33,7 +33,3 @@
 PROJECT(ActuatorLine)
 
 vf_add_executable(PRIVATE_LINK gpu_core)
-
-set_source_files_properties(ActuatorLine.cpp PROPERTIES LANGUAGE CUDA)
-
-set_target_properties(ActuatorLine PROPERTIES CUDA_SEPARABLE_COMPILATION ON)

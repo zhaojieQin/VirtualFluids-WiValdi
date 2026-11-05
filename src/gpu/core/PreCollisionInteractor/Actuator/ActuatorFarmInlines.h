@@ -35,9 +35,11 @@
 #ifndef ACTUATOR_FARM_INLINES
 #define ACTUATOR_FARM_INLINES
 
-#include <basics/DataTypes.h>
-#include <basics/constants/NumericConstants.h>
-#include "Axis.h"
+#include <cuda_runtime.h>
+
+#include "basics/DataTypes.h"
+#include "basics/constants/NumericConstants.h"
+#include "basics/geometry3d/Axis.h"
 
 #include "Utilities/GeometryUtils.h"
 
@@ -80,14 +82,14 @@ constexpr TurbinePointIndex calcTurbineBladeAndBladePoint(uint node, uint number
     return { /*.turbine = */ turbine, /*.blade = */ blade, /*.bladePoint = */ bladePoint }; // Designated initializers are a C++ 20 feature
 }
 
-__host__ __device__ __inline__ void rotateFromBladeToGlobal(real bladeCoordX_BF, real bladeCoordY_BF, real bladeCoordZ_BF,
+inline __host__ __device__ void rotateFromBladeToGlobal(real bladeCoordX_BF, real bladeCoordY_BF, real bladeCoordZ_BF,
                                                             real& bladeCoordX_GF, real& bladeCoordY_GF, real& bladeCoordZ_GF,
                                                             real azimuth)
 {
     rotateAboutX3D(azimuth, bladeCoordX_BF, bladeCoordY_BF, bladeCoordZ_BF, bladeCoordX_GF, bladeCoordY_GF, bladeCoordZ_GF);
 }
 
-__host__ __device__ __inline__ void rotateFromGlobalToBlade(real& bladeCoordX_BF, real& bladeCoordY_BF, real& bladeCoordZ_BF,
+inline __host__ __device__ void rotateFromGlobalToBlade(real& bladeCoordX_BF, real& bladeCoordY_BF, real& bladeCoordZ_BF,
                                                             real bladeCoordX_GF, real bladeCoordY_GF, real bladeCoordZ_GF,
                                                             real azimuth)
 {
@@ -111,7 +113,7 @@ constexpr bool inSphereVolume(real distX, real distY, real distZ, real diameter,
 }
 
 template <Axis CylinderAxis, bool UseDonut>
-__host__ __device__ __inline__ bool inCylinderVolume(real gridX, real gridY, real gridZ,
+inline __host__ __device__ bool inCylinderVolume(real gridX, real gridY, real gridZ,
                                                      real centerX, real centerY, real centerZ,
                                                      real cylinderLength, real cylinderRadius,
                                                      real margin)
@@ -166,7 +168,7 @@ __host__ __device__ __inline__ bool inCylinderVolume(real gridX, real gridY, rea
            squaredRadialDist >= minRadialDist * minRadialDist;
 }
 
-__host__ __device__ __inline__ real gaussianSmearing(real distX, real distY, real distZ, real smearingWidth)
+inline __host__ __device__ real gaussianSmearing(real distX, real distY, real distZ, real smearingWidth)
 {
     using namespace vf::basics::constant;
 

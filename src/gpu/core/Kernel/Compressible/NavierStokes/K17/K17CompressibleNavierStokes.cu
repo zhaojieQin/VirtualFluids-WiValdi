@@ -31,10 +31,7 @@
 //! \{
 #include "K17CompressibleNavierStokes.h"
 
-#include <optional>
 #include <stdexcept>
-
-#include <cuda.h>
 
 #include <logger/Logger.h>
 
@@ -46,6 +43,7 @@
 #include "Parameter/Parameter.h"
 #include "Utilities/KernelUtilities.h"
 #include "Utilities/RunCollision.cuh"
+#include "cuda_helper/CudaGrid.h"
 
 namespace vf::gpu {
 
@@ -96,6 +94,7 @@ void K17CompressibleNavierStokes<turbulenceModel>::run()
         return vf::lbm::runK17CompressibleNavierStokes<turbulenceModel>(parameter, macroscopicValues, turbulentViscosity);
     };
 
+    vf::cuda::CudaGrid cudaGrid(para->getParD(level)->numberofthreads, para->getParD(level)->numberOfNodes);
     runCollision<decltype(collision), turbulenceModel, false, false><<<cudaGrid.grid, cudaGrid.threads>>>(collision, kernelParameter);
 
     getLastCudaError("K17CompressibleNavierStokesUnified execution failed");
@@ -143,7 +142,6 @@ K17CompressibleNavierStokes<turbulenceModel>::K17CompressibleNavierStokes(std::s
 {
     myPreProcessorTypes.push_back(InitNavierStokesCompressible);
 
-    this->cudaGrid = vf::cuda::CudaGrid(para->getParD(level)->numberofthreads, para->getParD(level)->numberOfNodes);
     this->kernelUsesFluidNodeIndices = true;
 
     VF_LOG_INFO("Using turbulence model: {}", static_cast<int>(turbulenceModel));

@@ -39,7 +39,6 @@
 
 #include "Calculation/Calculation.h"
 #include "Kernel.h"
-#include "cuda_helper/CudaGrid.h"
 
 namespace vf::gpu {
 
@@ -77,7 +76,6 @@ protected:
     std::shared_ptr<Parameter> para;
     int level;
     std::vector<PreProcessorType> myPreProcessorTypes;
-    vf::cuda::CudaGrid cudaGrid;
 
     bool kernelUsesFluidNodeIndices = false;
 

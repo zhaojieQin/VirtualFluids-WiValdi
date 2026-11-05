@@ -2,10 +2,9 @@
 # SPDX-FileCopyrightText: Copyright © VirtualFluids Project contributors, see AUTHORS.md in root folder
 
 CompileFlags:
+  CompilationDatabase: build
   Add:
-    - -xc++
     - -std=c++17
-    - -xcuda
     - --cuda-gpu-arch=sm_70
     - --cuda-path=/usr/local/cuda
     - -L/usr/local/cuda/lib64

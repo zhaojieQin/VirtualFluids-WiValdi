@@ -41,6 +41,7 @@
 #include <cmath>
 #include <iomanip>
 #include <sstream>
+#include <iostream>
 
 #include <thrust/device_ptr.h>
 #include <thrust/device_vector.h>

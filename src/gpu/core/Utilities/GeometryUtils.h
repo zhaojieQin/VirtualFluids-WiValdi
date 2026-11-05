@@ -35,11 +35,10 @@
 #ifndef _GEOMETRYUTILS_H
 #define _GEOMETRYUTILS_H
 
-#include "UbMath.h"
 #include <algorithm>
-
 #include <cuda_runtime.h>
 
+#include <basics/utilities/UbMath.h>
 #include <basics/DataTypes.h>
 #include <basics/constants/NumericConstants.h>
 
@@ -116,13 +115,13 @@ constexpr void invTranslate3D(real posX, real posY, real posZ, real& newPosX, re
     newPosZ = posZ - translationZ;
 }
 
-__inline__ __host__ __device__ void rotate2D(real angle, real posX, real posY, real& newPosX, real& newPosY)
+inline __host__ __device__ void rotate2D(real angle, real posX, real posY, real& newPosX, real& newPosY)
 {
     newPosX = posX * cos(angle) - posY * sin(angle);
     newPosY = posX * sin(angle) + posY * cos(angle);
 }
 
-__inline__ __host__ __device__ void rotate2D(real angle, real posX, real posY, real& newPosX, real& newPosY, real originX,
+inline __host__ __device__ void rotate2D(real angle, real posX, real posY, real& newPosX, real& newPosY, real originX,
                                              real originY)
 {
     real tmpX, tmpY;
@@ -130,13 +129,13 @@ __inline__ __host__ __device__ void rotate2D(real angle, real posX, real posY, r
     rotate2D(angle, newPosX, newPosY, tmpX, tmpY);
     translate2D(tmpX, tmpY, newPosX, newPosY, originX, originY);
 }
-__inline__ __host__ __device__ void invRotate2D(real angle, real posX, real posY, real& newPosX, real& newPosY)
+inline __host__ __device__ void invRotate2D(real angle, real posX, real posY, real& newPosX, real& newPosY)
 {
     newPosX = posX * cos(angle) + posY * sin(angle);
     newPosY = -posX * sin(angle) + posY * cos(angle);
 }
 
-__inline__ __host__ __device__ void invRotate2D(real angle, real posX, real posY, real& newPosX, real& newPosY, real originX,
+inline __host__ __device__ void invRotate2D(real angle, real posX, real posY, real& newPosX, real& newPosY, real originX,
                                                 real originY)
 {
     real tmpX, tmpY;
@@ -145,14 +144,14 @@ __inline__ __host__ __device__ void invRotate2D(real angle, real posX, real posY
     translate2D(tmpX, tmpY, newPosX, newPosY, originX, originY);
 }
 
-__inline__ __host__ __device__ void rotateAboutX3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
+inline __host__ __device__ void rotateAboutX3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
                                                    real& newPosZ)
 {
     newPosX = posX;
     rotate2D(angle, posY, posZ, newPosY, newPosZ);
 }
 
-__inline__ __host__ __device__ void rotateAboutX3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
+inline __host__ __device__ void rotateAboutX3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
                                                    real& newPosZ, real originX, real originY, real originZ)
 {
     real tmpX, tmpY, tmpZ;
@@ -161,14 +160,14 @@ __inline__ __host__ __device__ void rotateAboutX3D(real angle, real posX, real p
     translate3D(tmpX, tmpY, tmpZ, newPosX, newPosY, newPosZ, originX, originY, originZ);
 }
 
-__inline__ __host__ __device__ void invRotateAboutX3D(real angle, real posX, real posY, real posZ, real& newPosX,
+inline __host__ __device__ void invRotateAboutX3D(real angle, real posX, real posY, real posZ, real& newPosX,
                                                       real& newPosY, real& newPosZ)
 {
     newPosX = posX;
     invRotate2D(angle, posY, posZ, newPosY, newPosZ);
 }
 
-__inline__ __host__ __device__ void invRotateAboutX3D(real angle, real posX, real posY, real posZ, real& newPosX,
+inline __host__ __device__ void invRotateAboutX3D(real angle, real posX, real posY, real posZ, real& newPosX,
                                                       real& newPosY, real& newPosZ, real originX, real originY, real originZ)
 {
     real tmpX, tmpY, tmpZ;
@@ -177,14 +176,14 @@ __inline__ __host__ __device__ void invRotateAboutX3D(real angle, real posX, rea
     translate3D(tmpX, tmpY, tmpZ, newPosX, newPosY, newPosZ, originX, originY, originZ);
 }
 
-__inline__ __host__ __device__ void rotateAboutY3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
+inline __host__ __device__ void rotateAboutY3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
                                                    real& newPosZ)
 {
     newPosY = posY;
     rotate2D(angle, posX, posZ, newPosX, newPosZ);
 }
 
-__inline__ __host__ __device__ void rotateAboutY3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
+inline __host__ __device__ void rotateAboutY3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
                                                    real& newPosZ, real originX, real originY, real originZ)
 {
     real tmpX, tmpY, tmpZ;
@@ -193,14 +192,14 @@ __inline__ __host__ __device__ void rotateAboutY3D(real angle, real posX, real p
     translate3D(tmpX, tmpY, tmpZ, newPosX, newPosY, newPosZ, originX, originY, originZ);
 }
 
-__inline__ __host__ __device__ void invRotateAboutY3D(real angle, real posX, real posY, real posZ, real& newPosX,
+inline __host__ __device__ void invRotateAboutY3D(real angle, real posX, real posY, real posZ, real& newPosX,
                                                       real& newPosY, real& newPosZ)
 {
     newPosY = posY;
     invRotate2D(angle, posX, posZ, newPosX, newPosZ);
 }
 
-__inline__ __host__ __device__ void invRotateAboutY3D(real angle, real posX, real posY, real posZ, real& newPosX,
+inline __host__ __device__ void invRotateAboutY3D(real angle, real posX, real posY, real posZ, real& newPosX,
                                                       real& newPosY, real& newPosZ, real originX, real originY, real originZ)
 {
     real tmpX, tmpY, tmpZ;
@@ -209,14 +208,14 @@ __inline__ __host__ __device__ void invRotateAboutY3D(real angle, real posX, rea
     translate3D(tmpX, tmpY, tmpZ, newPosX, newPosY, newPosZ, originX, originY, originZ);
 }
 
-__inline__ __host__ __device__ void rotateAboutZ3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
+inline __host__ __device__ void rotateAboutZ3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
                                                    real& newPosZ)
 {
     newPosZ = posZ;
     rotate2D(angle, posX, posY, newPosX, newPosY);
 }
 
-__inline__ __host__ __device__ void rotateAboutZ3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
+inline __host__ __device__ void rotateAboutZ3D(real angle, real posX, real posY, real posZ, real& newPosX, real& newPosY,
                                                    real& newPosZ, real originX, real originY, real originZ)
 {
     real tmpX, tmpY, tmpZ;
@@ -225,14 +224,14 @@ __inline__ __host__ __device__ void rotateAboutZ3D(real angle, real posX, real p
     translate3D(tmpX, tmpY, tmpZ, newPosX, newPosY, newPosZ, originX, originY, originZ);
 }
 
-__inline__ __host__ __device__ void invRotateAboutZ3D(real angle, real posX, real posY, real posZ, real& newPosX,
+inline __host__ __device__ void invRotateAboutZ3D(real angle, real posX, real posY, real posZ, real& newPosX,
                                                       real& newPosY, real& newPosZ)
 {
     newPosZ = posZ;
     invRotate2D(angle, posX, posY, newPosX, newPosY);
 }
 
-__inline__ __host__ __device__ void invRotateAboutZ3D(real angle, real posX, real posY, real posZ, real& newPosX,
+inline __host__ __device__ void invRotateAboutZ3D(real angle, real posX, real posY, real posZ, real& newPosX,
                                                       real& newPosY, real& newPosZ, real originX, real originY, real originZ)
 {
     real tmpX, tmpY, tmpZ;
