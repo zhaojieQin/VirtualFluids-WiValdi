@@ -88,6 +88,7 @@ namespace gpu_bindings::parameter
             .def("add_sampler", &Parameter::addSampler, py::arg("sampler"))
             .def("get_output_path", &Parameter::getOutputPath)
             .def("get_output_prefix", &Parameter::getOutputPrefix)
+            .def("get_devices", &Parameter::getDevices)
             .def("get_velocity", &Parameter::getVelocity)
             .def("get_viscosity", &Parameter::getViscosity)
             .def("get_velocity_ratio", &Parameter::getVelocityRatio)

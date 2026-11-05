@@ -538,6 +538,10 @@ SPtr<MultipleGridBuilder> MultipleGridBuilderFacade::getGridBuilder() const
     return gridBuilder;
 }
 
+SPtr<BoundingBox> MultipleGridBuilderFacade::getSubDomainBox() const {
+    return gridBuilder->getSubDomainBox();
+}
+
 }
 
 //! \}

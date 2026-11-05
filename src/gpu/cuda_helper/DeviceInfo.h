@@ -34,9 +34,15 @@
 #define CUDA_DEVICEINFO_H
 
 #include <string>
+#include <vector>
+#include <basics/DataTypes.h>
 
 namespace vf::cuda
 {
+
+int getDeviceCount();
+
+std::vector<uint> getAllAvailableDevices();
 
 void verifyAndSetDevice(int deviceId);
 

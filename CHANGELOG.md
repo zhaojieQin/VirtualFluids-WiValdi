@@ -1,6 +1,12 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 <!-- SPDX-FileCopyrightText: Copyright © VirtualFluids Project contributors, see AUTHORS.md in root folder -->
 # Changelog
+## [Unreleased] - 2026-11-05
+### Added
+### Fixes
+### Refactoring
+- [GPU] Allow different devices lists per process and automatically distribute devices. (2026-11-05)
+
 ## [0.3.0](https://git.rz.tu-bs.de/irmb/VirtualFluids/-/milestones/5) - 2026-06-08
 ### Added
 - [ALL] Added fast winding algorithm for discretization of STLs for the numerical grids.  

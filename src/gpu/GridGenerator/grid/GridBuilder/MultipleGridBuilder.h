@@ -86,6 +86,8 @@ public:
 
     virtual void setSubDomainBox(SPtr<BoundingBox> subDomainBox);
 
+    SPtr<BoundingBox> getSubDomainBox(){ return this->subDomainBox; }
+
 private:
     void addGridToList(SPtr<Grid> grid);
     real calculateDelta(uint level) const;

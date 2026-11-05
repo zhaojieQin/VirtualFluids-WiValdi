@@ -664,7 +664,8 @@ void GridGenerator::initalValuesDomainDecompostion()
 
         for (int direction = 1; direction < 6; direction += 2) {
             const uint rankNeighbor = builder->getCommunicationProcess(direction);
-            if(rankNeighbor == builder->getCommunicationProcess(direction - 1) && rankNeighbor > mpiProcessID)
+            const uint rankNeighborBack = builder->getCommunicationProcess(direction - 1);
+            if(rankNeighbor != INVALID_INDEX && rankNeighborBack != INVALID_INDEX && rankNeighborBack > mpiProcessID)
                 std::swap(fillOrder[direction], fillOrder[direction-1]);
         }
 
