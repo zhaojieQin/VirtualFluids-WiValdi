@@ -34,8 +34,6 @@
 #ifndef GPU_RUNCOLLISIONKERNEL_CUH
 #define GPU_RUNCOLLISIONKERNEL_CUH
 
-#include <cuda_runtime.h>
-
 #include <basics/DataTypes.h>
 
 #include <lbm/collision/CollisionParameter.h>

@@ -36,7 +36,6 @@
 
 #include <basics/DataTypes.h>
 
-#include <cuda_runtime.h>
 #include <helper_cuda.h>
 #include <helper_functions.h>
 

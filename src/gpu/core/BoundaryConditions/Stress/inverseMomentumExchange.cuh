@@ -32,7 +32,6 @@
 #define StressFunctions_H
 
 #include <cmath>
-#include <cuda_runtime.h>
 
 #include <basics/DataTypes.h>
 #include <basics/constants/NumericConstants.h>

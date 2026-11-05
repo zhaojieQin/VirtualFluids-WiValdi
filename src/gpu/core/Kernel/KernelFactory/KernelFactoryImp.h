@@ -32,7 +32,10 @@
 #ifndef KERNEL_FACTORY_IMP_H
 #define KERNEL_FACTORY_IMP_H
 
+#include <string>
+
 #include "KernelFactory.h"
+
 
 namespace vf::gpu {
 

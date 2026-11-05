@@ -33,9 +33,6 @@
 #ifndef CUDA_INDEX_CALCULATION_H
 #define CUDA_INDEX_CALCULATION_H
 
-#include <cuda.h>
-#include <cuda_runtime.h>
-
 namespace vf::cuda
 {
 

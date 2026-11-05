@@ -37,9 +37,6 @@
 #include "Calculation/Calculation.h"
 #include "Parameter/Parameter.h"
 
-#include <cuda.h>
-#include <cuda_runtime.h>
-
 namespace vf::gpu {
 
 struct LBMSimulationParameter;

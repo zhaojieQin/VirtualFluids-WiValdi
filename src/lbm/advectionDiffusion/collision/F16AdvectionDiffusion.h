@@ -33,8 +33,6 @@
 #include <basics/DataTypes.h>
 #include <basics/constants/NumericConstants.h>
 
-#include <cuda_helper/CudaIndexCalculation.h>
-
 #include <lbm/ChimeraTransformation.h>
 #include <lbm/MacroscopicQuantities.h>
 #include <lbm/collision/TurbulentViscosity.h>
