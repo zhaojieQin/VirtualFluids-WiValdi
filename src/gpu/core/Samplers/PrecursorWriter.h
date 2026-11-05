@@ -36,16 +36,14 @@
 #ifndef PRECURSORPROBE_H_
 #define PRECURSORPROBE_H_
 
-#include <future>
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <thread>
 
-#include <basics/DataTypes.h>
-#include <basics/PointerDefinitions.h>
-#include <basics/writer/WbWriterVtkXmlImageBinary.h>
-
-#include <logger/Logger.h>
+#include "basics/DataTypes.h"
+#include "basics/PointerDefinitions.h"
+#include "basics/writer/WbWriterVtkXmlImageBinary.h"
 
 #include "Sampler.h"
 
@@ -75,7 +73,6 @@ public:
           Sampler(outputPath, probeName)
     {
         nodeDataNames = determineNodeDataNames();
-        writeFuture = std::async([]() {});
     };
 
     ~PrecursorWriter();
@@ -103,7 +100,7 @@ public:
         UbTupleInt4 extent;
         UbTupleFloat2 origin;
         UbTupleFloat3 spacing;
-        std::vector<int> indicesOnPlane;
+        std::vector<uint> indicesOnPlane;
         int streamIndex;
     };
 
@@ -173,7 +170,7 @@ private:
     real xPos, yMin, yMax, zMin, zMax;
     OutputVariable outputVariable;
     OutputVariableTemperature tempOutputVariable;
-    std::future<void> writeFuture;
+    std::thread writingThread;
     uint writePrecision = 8;
 };
 
