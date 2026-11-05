@@ -215,8 +215,8 @@ para.add_interactor(alm)
 planar_average_probe = gpu.probes.PlanarAverageProbe(
     para,
     cuda_memory_manager,
-    "horizontalPlanes",
     para.get_output_path(),
+    "horizontalPlanes",
     0,
     int(t_start_tmp_averaging / dt),
     int(t_averaging / dt),
