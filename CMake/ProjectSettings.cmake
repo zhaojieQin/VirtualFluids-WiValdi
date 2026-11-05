@@ -77,6 +77,7 @@ endif()
 # bindings
 if (VF_ENABLE_PYTHON_BINDINGS)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    set(PYBIND11_FINDPYTHON NEW)
 endif()
 
 # project warnings and project options
