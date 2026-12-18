@@ -131,9 +131,12 @@ constexpr void interpolateAdvectionDiffusionFC(real* const populations, real* po
     real dyConcentration = coefficients.d010;
     real dzConcentration = coefficients.d001;
 
-    m100 = -(c1o1) / (c3o1 * omegaDiffusivityCoarse) * c1o2 * dxConcentration;
-    m010 = -(c1o1) / (c3o1 * omegaDiffusivityCoarse) * c1o2 * dyConcentration;
-    m001 = -(c1o1) / (c3o1 * omegaDiffusivityCoarse) * c1o2 * dzConcentration;
+    //! WiValdi patch P7: the gradient coefficients are per fine-cell width; the coarse non-equilibrium moment needs them
+    //! per coarse-cell width, i.e. x epsnew (= 2, passed by the caller). The factor was hard-coded as 1/2 (4x too small
+    //! diffusive flux at the interface -> growing 2-dx oscillation of the scalar on refined grids, smoke 2026-11-12).
+    m100 = -(c1o1) / (c3o1 * omegaDiffusivityCoarse) * epsnew * dxConcentration;
+    m010 = -(c1o1) / (c3o1 * omegaDiffusivityCoarse) * epsnew * dyConcentration;
+    m001 = -(c1o1) / (c3o1 * omegaDiffusivityCoarse) * epsnew * dzConcentration;
 
     ////////////////////////////////////////////////////////////////////////////////
     //! - Set moments (second to sixth order) on destination node

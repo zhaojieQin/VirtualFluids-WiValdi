@@ -95,11 +95,13 @@ template <bool hasTurbulentDiffusivity> __device__ void interpolate(
     ////////////////////////////////////////////////////////////////////////////////
     //! - Set moments (zeroth to sixth order) on destination node
     //!
+    //! WiValdi patch P7: omegaF (incl. turbulent diffusivity) was computed but not used; it is now passed to the
+    //! interpolation
     real omegaF = hasTurbulentDiffusivity ? vf::lbm::calculateOmegaWithTurbulentViscosity(omegaDiffusivityFine, turbulentDiffusivityFine[indices.k_000]) : omegaDiffusivityFine;
 
     getPreCollisionDistribution(populationFine, distFine, indices);
 
-    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaDiffusivityFine, epsilonNew, coefficients, x, y, z);
+    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaF, epsilonNew, coefficients, x, y, z);
 
     setPreCollisionDistribution(distFineAD, indices, populationFineAD);
 
@@ -129,7 +131,7 @@ template <bool hasTurbulentDiffusivity> __device__ void interpolate(
 
     getPreCollisionDistribution(populationFine, distFine, indices);
 
-    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaDiffusivityFine, epsilonNew, coefficients, x, y, z);
+    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaF, epsilonNew, coefficients, x, y, z);
 
     setPreCollisionDistribution(distFineAD, indices, populationFineAD);
 
@@ -159,7 +161,7 @@ template <bool hasTurbulentDiffusivity> __device__ void interpolate(
 
     getPreCollisionDistribution(populationFine, distFine, indices);
 
-    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaDiffusivityFine, epsilonNew, coefficients, x, y, z);
+    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaF, epsilonNew, coefficients, x, y, z);
 
     setPreCollisionDistribution(distFineAD, indices, populationFineAD);
 
@@ -189,7 +191,7 @@ template <bool hasTurbulentDiffusivity> __device__ void interpolate(
 
     getPreCollisionDistribution(populationFine, distFine, indices);
 
-    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaDiffusivityFine, epsilonNew, coefficients, x, y, z);
+    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaF, epsilonNew, coefficients, x, y, z);
 
     setPreCollisionDistribution(distFineAD, indices, populationFineAD);
 
@@ -231,7 +233,7 @@ template <bool hasTurbulentDiffusivity> __device__ void interpolate(
 
     getPreCollisionDistribution(populationFine, distFine, indices);
 
-    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaDiffusivityFine, epsilonNew, coefficients, x, y, z);
+    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaF, epsilonNew, coefficients, x, y, z);
 
     setPreCollisionDistribution(distFineAD, indices, populationFineAD);
 
@@ -258,7 +260,7 @@ template <bool hasTurbulentDiffusivity> __device__ void interpolate(
 
     getPreCollisionDistribution(populationFine, distFine, indices);
 
-    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaDiffusivityFine, epsilonNew, coefficients, x, y, z);
+    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaF, epsilonNew, coefficients, x, y, z);
 
     setPreCollisionDistribution(distFineAD, indices, populationFineAD);
 
@@ -285,7 +287,7 @@ template <bool hasTurbulentDiffusivity> __device__ void interpolate(
 
     getPreCollisionDistribution(populationFine, distFine, indices);
 
-    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaDiffusivityFine, epsilonNew, coefficients, x, y, z);
+    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaF, epsilonNew, coefficients, x, y, z);
 
     setPreCollisionDistribution(distFineAD, indices, populationFineAD);
 
@@ -312,7 +314,7 @@ template <bool hasTurbulentDiffusivity> __device__ void interpolate(
 
     getPreCollisionDistribution(populationFine, distFine, indices);
 
-    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaDiffusivityFine, epsilonNew, coefficients, x, y, z);
+    vf::lbm::ad::interpolateAdvectionDiffusionCF(populationFine, populationFineAD, omegaF, epsilonNew, coefficients, x, y, z);
 
     setPreCollisionDistribution(distFineAD, indices, populationFineAD);
 }

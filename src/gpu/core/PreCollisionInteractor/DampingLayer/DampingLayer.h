@@ -53,7 +53,13 @@ class DampingLayer : public PreCollisionInteractor
 public:
     struct DampingLayerData;
 
-    enum class DampingLayerType { Rayleigh };
+    //! Rayleigh: original explicit form F(n+1) = -c w(n) from the velocity stored by the previous collision
+    //!           (one-step lag: anti-damps period-2 modes, growth rate ~ c; z component only).
+    //! RayleighImplicit: lag-free form. The velocity is computed from the current pre-collision distributions
+    //!           (the ones the next collision uses) and F = -c/(1+c/2) (u - u_ref) is applied to all three components,
+    //!           i.e. trapezoidal relaxation (u - u_ref) <- (1-c/2)/(1+c/2) (u - u_ref): unconditionally stable for c > 0.
+    //!           u_ref = (referenceVelocityX, referenceVelocityY, 0) in lattice units (geostrophic wind, Klemp & Lilly 1978).
+    enum class DampingLayerType { Rayleigh, RayleighImplicit };
 
 public:
     DampingLayer(SPtr<Parameter> parameter, SPtr<CudaMemoryManager> cudaMemoryManager, DampingLayerType dampingLayerType,
@@ -62,9 +68,28 @@ public:
           startPosition(startPosition), endPosition(endPosition),
           PreCollisionInteractor(std::move(parameter), std::move(cudaMemoryManager))
     {
+        logSetup();
+    };
+
+    DampingLayer(SPtr<Parameter> parameter, SPtr<CudaMemoryManager> cudaMemoryManager, DampingLayerType dampingLayerType,
+                 Axis direction, std::function<real(real)> dampingFunction, real startPosition, real endPosition,
+                 real referenceVelocityX, real referenceVelocityY)
+        : dampingLayerType(dampingLayerType), direction(direction), dampingFunction(std::move(dampingFunction)),
+          startPosition(startPosition), endPosition(endPosition), referenceVelocityX(referenceVelocityX),
+          referenceVelocityY(referenceVelocityY), PreCollisionInteractor(std::move(parameter), std::move(cudaMemoryManager))
+    {
+        logSetup();
+        VF_LOG_INFO("Damping reference velocity (lattice units): ({}, {}, 0)", referenceVelocityX, referenceVelocityY);
+    };
+
+    void logSetup()
+    {
         switch (dampingLayerType) {
             case DampingLayerType::Rayleigh:
                 VF_LOG_INFO("Using Rayleigh Damping");
+                break;
+            case DampingLayerType::RayleighImplicit:
+                VF_LOG_INFO("Using implicit lag-free Rayleigh Damping (x, y, z)");
                 break;
         }
         switch (direction) {
@@ -79,6 +104,13 @@ public:
                 break;
         }
     };
+
+    //! Change u_ref (lattice units) during the run, e.g. to follow a rotated geostrophic wind (Cao campaign, 2026-11-10).
+    void setReferenceVelocity(real velocityX, real velocityY)
+    {
+        referenceVelocityX = velocityX;
+        referenceVelocityY = velocityY;
+    }
 
     ~DampingLayer() override;
 
@@ -96,6 +128,7 @@ private:
     DampingLayerType dampingLayerType;
     Axis direction;
     real startPosition, endPosition;
+    real referenceVelocityX = 0.0, referenceVelocityY = 0.0;
     std::function<real(real)> dampingFunction;
     std::vector<DampingLayerData> dampingLayerData;
 };

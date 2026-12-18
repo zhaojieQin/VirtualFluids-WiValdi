@@ -74,6 +74,8 @@ namespace gpu_bindings::parameter
             .def("set_density_ratio", &Parameter::setDensityRatio, py::arg("density_ratio"))
             .def("set_buoyancy_factor", &Parameter::setBuoyancyFactor, py::arg("buoyancy_factor"))
             .def("set_reference_temperature", &Parameter::setReferenceTemperature, py::arg("reference_temperature"))
+            .def("set_gravity", &Parameter::setGravity, py::arg("gravity"))
+            .def("get_gravity", &Parameter::getGravity)
             .def("set_devices", &Parameter::setDevices, py::arg("devices"))
             .def("set_max_dev", &Parameter::setMaxDev, py::arg("max_dev"))
             .def("set_is_body_force", &Parameter::setIsBodyForce, py::arg("is_body_force"))

@@ -40,10 +40,15 @@ namespace gpu_bindings::damping_layer
     inline void makeModule(py::module_ &parentModule)
     {
         py::enum_<DampingLayer::DampingLayerType>(parentModule, "DampingLayerType")
-        .value("Rayleigh",DampingLayer::DampingLayerType::Rayleigh);
+        .value("Rayleigh",DampingLayer::DampingLayerType::Rayleigh)
+        .value("RayleighImplicit",DampingLayer::DampingLayerType::RayleighImplicit);
         
         py::class_<DampingLayer, PreCollisionInteractor, std::shared_ptr<DampingLayer>>(parentModule, "DampingLayer")
         .def(py::init<SPtr<Parameter>, SPtr<CudaMemoryManager>, DampingLayer::DampingLayerType, Axis, std::function<real(real)>, real, real>(),
-             py::arg("parameter"), py::arg("cudaMemoryManager"), py::arg("dampingLayerType"), py::arg("direction"), py::arg("dampingFunction"), py::arg("startPosition"), py::arg("endPosition"));
+             py::arg("parameter"), py::arg("cudaMemoryManager"), py::arg("dampingLayerType"), py::arg("direction"), py::arg("dampingFunction"), py::arg("startPosition"), py::arg("endPosition"))
+        .def(py::init<SPtr<Parameter>, SPtr<CudaMemoryManager>, DampingLayer::DampingLayerType, Axis, std::function<real(real)>, real, real, real, real>(),
+             py::arg("parameter"), py::arg("cudaMemoryManager"), py::arg("dampingLayerType"), py::arg("direction"), py::arg("dampingFunction"), py::arg("startPosition"), py::arg("endPosition"),
+             py::arg("referenceVelocityX"), py::arg("referenceVelocityY"))
+        .def("set_reference_velocity", &DampingLayer::setReferenceVelocity, py::arg("velocityX"), py::arg("velocityY"));
     }
 }

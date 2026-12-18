@@ -42,6 +42,9 @@ namespace gpu_bindings::coriolis_force
         
         py::class_<CoriolisForce, PreCollisionInteractor, std::shared_ptr<CoriolisForce>>(parentModule, "CoriolisForce")
         .def(py::init<SPtr<Parameter>, SPtr<CudaMemoryManager>, real, real, real>(),
-             py::arg("para"), py::arg("cuda_memory_manager"), py::arg("geostrophic_wind_x"), py::arg("geostrophic_wind_y"), py::arg("coriolis_parameter"));
+             py::arg("para"), py::arg("cuda_memory_manager"), py::arg("geostrophic_wind_x"), py::arg("geostrophic_wind_y"), py::arg("coriolis_parameter"))
+        .def("set_geostrophic_wind", &CoriolisForce::setGeostrophicWind, py::arg("geostrophic_wind_x"), py::arg("geostrophic_wind_y"))
+        .def("get_geostrophic_wind_x", &CoriolisForce::getGeostrophicWindX)
+        .def("get_geostrophic_wind_y", &CoriolisForce::getGeostrophicWindY);
     }
 }

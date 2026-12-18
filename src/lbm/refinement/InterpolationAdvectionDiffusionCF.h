@@ -146,9 +146,10 @@ constexpr void interpolateAdvectionDiffusionCF(
     real dyConcentration = d010 + y * d020 + x * d110 + z * d011 + x * z * d111;
     real dzConcentration = d001 + z * d002 + x * d101 + y * d011 + x * y * d111;
 
-    m100 = - (c1o1) / (c3o1 * omegaDiffusivityFine) * c1o2 * dxConcentration;
-    m010 = - (c1o1) / (c3o1 * omegaDiffusivityFine) * c1o2 * dyConcentration;
-    m001 = - (c1o1) / (c3o1 * omegaDiffusivityFine) * c1o2 * dzConcentration;
+    //! WiValdi patch P7: use the passed grid ratio epsnew (= 1/2) instead of a hard-coded 1/2 (same value)
+    m100 = - (c1o1) / (c3o1 * omegaDiffusivityFine) * epsnew * dxConcentration;
+    m010 = - (c1o1) / (c3o1 * omegaDiffusivityFine) * epsnew * dyConcentration;
+    m001 = - (c1o1) / (c3o1 * omegaDiffusivityFine) * epsnew * dzConcentration;
 
 
     ////////////////////////////////////////////////////////////////////////////////

@@ -44,6 +44,9 @@
 #include "gpu/core/DataStructureInitializer/GridProvider.h"
 #include "gpu/core/Parameter/Parameter.h"
 #include "gpu/core/Utilities/KernelUtilities.h"
+
+#include <lbm/MacroscopicQuantities.h>
+#include <lbm/constants/D3Q27.h>
 #include "gpu/cuda_helper/CudaGrid.h"
 
 namespace vf::gpu {
@@ -58,9 +61,40 @@ __global__ void rayleighDampingLayerKernel(const real* coefficients, const real*
     force[globalIndex] -= velocity[globalIndex] * coefficients[localIndex];
 }
 
+//! lag-free implicit Rayleigh damping: velocity from the current pre-collision distributions (read exactly as the next
+//! collision reads them), trapezoidal coefficient c/(1+c/2), all three components relaxed towards (uRefX, uRefY, 0).
+//! K17 adds F/2 before and F/2 after collision (Geier et al. 2015), so the velocity changes by F per step and
+//! (u - u_ref)^{n+1} = (1 - c/2)/(1 + c/2) (u - u_ref)^n for this force alone.
+__global__ void rayleighDampingLayerImplicitKernel(const real* coefficients, real* distributions, const uint* neighborX,
+                                                   const uint* neighborY, const uint* neighborZ,
+                                                   unsigned long long numberOfLBnodes, bool isEvenTimestep, real uRefX,
+                                                   real uRefY, real* forceX, real* forceY, real* forceZ,
+                                                   const uint* indices, uint numberOfNodes)
+{
+    const uint localIndex = vf::cuda::get1DIndexFrom2DBlock();
+    if (localIndex >= numberOfNodes)
+        return;
+    const uint k = indices[localIndex];
+
+    Distributions27 dist;
+    getPointersToDistributions(dist, distributions, numberOfLBnodes, isEvenTimestep);
+    const ListIndices listIndices(k, neighborX, neighborY, neighborZ);
+    real f[27];
+    getPreCollisionDistribution(f, dist, listIndices);
+
+    real drho, oneOverRho, vx, vy, vz;
+    vf::lbm::getCompressibleMacroscopicValues(f, drho, oneOverRho, vx, vy, vz);
+
+    const real c = coefficients[localIndex];
+    const real alpha = c / (1.0f + 0.5f * c);
+    forceX[k] -= alpha * (vx - uRefX);
+    forceY[k] -= alpha * (vy - uRefY);
+    forceZ[k] -= alpha * vz;
+}
+
 void DampingLayer::init()
 {
-    if (dampingLayerType == DampingLayerType::Rayleigh && !para->getIsBodyForce()) {
+    if (!para->getIsBodyForce()) {
         throw std::runtime_error("Rayleigh damping requires body force to be enabled");
     }
     for (int level = 0; level <= para->getMaxLevel(); level++) {
@@ -120,6 +154,14 @@ void DampingLayer::interact(int level, uint t)
                 data.dampingCoefficientsD, para->getParD(level)->velocityZ, para->getParD(level)->forceZ_SP, data.indicesD,
                 data.numberOfNodes);
             break;
+        case DampingLayerType::RayleighImplicit: {
+            auto& parD = para->getParDeviceAsReference(level);
+            rayleighDampingLayerImplicitKernel<<<grid.grid, grid.threads>>>(
+                data.dampingCoefficientsD, parD.distributions.f[0], parD.neighborX, parD.neighborY, parD.neighborZ,
+                parD.numberOfNodes, parD.isEvenTimestep, referenceVelocityX, referenceVelocityY, parD.forceX_SP,
+                parD.forceY_SP, parD.forceZ_SP, data.indicesD, data.numberOfNodes);
+            break;
+        }
         default:
             throw std::runtime_error("DampingLayerType not implemented");
     }

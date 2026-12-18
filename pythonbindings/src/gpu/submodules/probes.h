@@ -50,7 +50,9 @@ namespace gpu_bindings::probes
         py::enum_<Probe::Statistic>(probe, "Statistic")
         .value("Instantaneous", Probe::Statistic::Instantaneous)
         .value("Means", Probe::Statistic::Means)
-        .value("Variances", Probe::Statistic::Variances);
+        .value("Variances", Probe::Statistic::Variances)
+        .value("Covariances", Probe::Statistic::Covariances)
+        .value("SubgridScale", Probe::Statistic::SubgridScale);
 
         probe.def(py::init<  SPtr<Parameter>,
                         SPtr<CudaMemoryManager>,

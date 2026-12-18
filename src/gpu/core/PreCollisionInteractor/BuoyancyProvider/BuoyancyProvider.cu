@@ -55,16 +55,21 @@ using namespace vf::basics::constant;
 
 namespace vf::gpu {
 
-constexpr uint getPlaneIndex(uint nodeIndex, const uint* referenceIndices)
+// Cao patch (SI4, 2026-11-08): node i belongs to plane p if referenceIndices[p] <= i < referenceIndices[p+1]
+// (same segments as the cub segmented reduction). The former "index = nodeIndex + 1" moved the last node of each
+// plane to the next plane and let the last node(s) walk past referenceIndices[numberOfPlanes].
+constexpr uint getPlaneIndex(uint nodeIndex, const uint* referenceIndices, uint numberOfPlanes)
 {
-    const uint index = nodeIndex + 1;
-    const uint indicesPerLayer = referenceIndices[1] - 1;
+    const uint index = nodeIndex;
+    const uint indicesPerLayer = referenceIndices[1] > 0 ? referenceIndices[1] : 1;
     uint valueIndex = index / indicesPerLayer;
+    if (valueIndex >= numberOfPlanes)
+        valueIndex = numberOfPlanes - 1;
 
-    while (index >= referenceIndices[valueIndex + 1]) {
+    while (valueIndex + 1 < numberOfPlanes && index >= referenceIndices[valueIndex + 1]) {
         valueIndex++;
     }
-    while (index < referenceIndices[valueIndex]) {
+    while (valueIndex > 0 && index < referenceIndices[valueIndex]) {
         valueIndex--;
     }
     return valueIndex;
@@ -79,7 +84,7 @@ __global__ void computeBuoyancyConstantValue(real* referenceTemperature, const r
                                              real* forceZ, unsigned long long numberOfNodes)
 {
     const uint nodeIndex = vf::cuda::get1DIndexFrom2DBlock();
-    if (nodeIndex > numberOfNodes)
+    if (nodeIndex >= numberOfNodes)
         return;
 
     forceZ[nodeIndex] += computeBuoyancyForce(buoyancyFactor, referenceTemperature[nodeIndex], temperature[nodeIndex]);
@@ -91,16 +96,92 @@ __global__ void computeBuoyancyPlanarAverage(BuoyancyProviderPlanarAverage::Prof
                                              unsigned long long numberOfNodes)
 {
     const uint nodeIndex = vf::cuda::get1DIndexFrom2DBlock();
-    if (nodeIndex > numberOfNodes)
+    if (nodeIndex >= numberOfNodes)
         return;
 
-    const uint planeIndex = getPlaneIndex(nodeIndex, profileParameters.indicesDevice);
+    const uint planeIndex = getPlaneIndex(nodeIndex, profileParameters.indicesDevice, profileParameters.numberOfPlanes);
     const real numberOfNodesInPlane = static_cast<real>(numberOfNodesPerPlane[planeIndex]);
 
     const real newReferenceTemperature = profileParameters.referenceTemperaturesDevice[planeIndex] / numberOfNodesInPlane;
     referenceTemperature[nodeIndex] = newReferenceTemperature;
 
     forceZ[nodeIndex] += computeBuoyancyForce(buoyancyFactor, newReferenceTemperature, temperature[nodeIndex]);
+}
+
+//! WiValdi patch P6: planar-average buoyancy on refined grids. The original version summed the temperature over all
+//! nodes of a z layer (including interface / stopper nodes) but divided by the number of GEO_FLUID nodes only, and
+//! divided by zero in layers without fluid nodes (top layers of a fine grid) -> NaN (smoke test 2026-11-12). Each level
+//! also used its own (partial-domain) average. Now: level 0 sums the temperature of fluid nodes only, layers without
+//! fluid nodes take the profile value of the nearest layer below, and finer levels interpolate the level-0 profile.
+__global__ void maskFluidTemperatureKernel(const real* temperature, const uint* typeOfGridNode, real* masked,
+                                           unsigned long long numberOfNodes)
+{
+    const uint nodeIndex = vf::cuda::get1DIndexFrom2DBlock();
+    if (nodeIndex >= numberOfNodes)
+        return;
+    masked[nodeIndex] = typeOfGridNode[nodeIndex] == GEO_FLUID ? temperature[nodeIndex] : c0o1;
+}
+
+__global__ void meanProfileKernel(const real* sums, const uint* counts, real* meanProfile, uint numberOfPlanes)
+{
+    if (threadIdx.x != 0 || blockIdx.x != 0)
+        return;
+    real last = c0o1;
+    bool haveLast = false;
+    for (uint k = 0; k < numberOfPlanes; k++) {
+        if (counts[k] > 0) {
+            last = sums[k] / static_cast<real>(counts[k]);
+            haveLast = true;
+            meanProfile[k] = last;
+        } else {
+            meanProfile[k] = haveLast ? last : c0o1;
+        }
+    }
+    // leading layers without fluid nodes (e.g. the ground layer): take the first valid value
+    uint first = 0;
+    while (first < numberOfPlanes && counts[first] == 0)
+        first++;
+    for (uint k = 0; k < first && first < numberOfPlanes; k++)
+        meanProfile[k] = meanProfile[first];
+}
+
+__global__ void buoyancyLevel0Kernel(BuoyancyProviderPlanarAverage::ProfileParameters profileParameters,
+                                     const real* temperature, real* referenceTemperature, real buoyancyFactor,
+                                     real* forceZ, unsigned long long numberOfNodes)
+{
+    const uint nodeIndex = vf::cuda::get1DIndexFrom2DBlock();
+    if (nodeIndex >= numberOfNodes)
+        return;
+    const uint planeIndex = getPlaneIndex(nodeIndex, profileParameters.indicesDevice, profileParameters.numberOfPlanes);
+    const real reference = profileParameters.meanProfileDevice[planeIndex];
+    referenceTemperature[nodeIndex] = reference;
+    forceZ[nodeIndex] += computeBuoyancyForce(buoyancyFactor, reference, temperature[nodeIndex]);
+}
+
+__global__ void buoyancyFineLevelKernel(const real* coarseMeanProfile, const real* coarsePlaneZ, uint numberOfCoarsePlanes,
+                                        const real* coordinateZ, const real* temperature, real* referenceTemperature,
+                                        real buoyancyFactor, real* forceZ, unsigned long long numberOfNodes)
+{
+    const uint nodeIndex = vf::cuda::get1DIndexFrom2DBlock();
+    if (nodeIndex >= numberOfNodes)
+        return;
+    const real z = coordinateZ[nodeIndex];
+    uint lo = 0, hi = numberOfCoarsePlanes - 1;
+    real reference;
+    if (z <= coarsePlaneZ[0]) {
+        reference = coarseMeanProfile[0];
+    } else if (z >= coarsePlaneZ[hi]) {
+        reference = coarseMeanProfile[hi];
+    } else {
+        while (hi - lo > 1) {
+            const uint mid = (lo + hi) / 2;
+            if (coarsePlaneZ[mid] <= z) lo = mid; else hi = mid;
+        }
+        const real w = (z - coarsePlaneZ[lo]) / (coarsePlaneZ[hi] - coarsePlaneZ[lo]);
+        reference = (c1o1 - w) * coarseMeanProfile[lo] + w * coarseMeanProfile[hi];
+    }
+    referenceTemperature[nodeIndex] = reference;
+    forceZ[nodeIndex] += computeBuoyancyForce(buoyancyFactor, reference, temperature[nodeIndex]);
 }
 
 void findFirstIndicesInZDirection(std::vector<uint>& referenceStateIndices, std::vector<real>& referenceStateCoordsZ,
@@ -190,13 +271,77 @@ void BuoyancyProviderPlanarAverage::init()
 
         std::copy(nodesPerPlane.begin(), nodesPerPlane.end(), reductionParameters[level].numberOfNodesPerPlaneHost);
         cudaMemoryManager->cudaCopyBuoyancyProviderReductionParametersHtoD(this, level);
+
+        // WiValdi patch P6
+        auto& pp = profileParameters[level];
+        checkCudaErrors(cudaMalloc((void**)&pp.planeCoordinatesZDevice, sizeof(real) * numberOfPlanes));
+        checkCudaErrors(cudaMemcpy(pp.planeCoordinatesZDevice, referenceStateCoordsZ.data(), sizeof(real) * numberOfPlanes,
+                                   cudaMemcpyHostToDevice));
+        checkCudaErrors(cudaMalloc((void**)&pp.meanProfileDevice, sizeof(real) * numberOfPlanes));
+        checkCudaErrors(cudaMalloc((void**)&pp.maskedTemperatureDevice, sizeof(real) * para->getParH(level)->numberOfNodes));
+        if (level == 0)
+            computeLevel0Profile(nullptr);
+        VF_LOG_INFO("BuoyancyProviderPlanarAverage level {}: {} planes, {} with fluid nodes{}", level, numberOfPlanes,
+                    std::count_if(nodesPerPlane.begin(), nodesPerPlane.end(), [](uint n) { return n > 0; }),
+                    level > 0 ? " (reference profile interpolated from level 0)" : "");
     }
 
     streamIndex = para->getStreamManager()->registerAndLaunchStream(CudaStreamIndex::BuoyancyProvider);
 }
 
+void BuoyancyProviderPlanarAverage::computeLevel0Profile(CUstream_st* stream)
+{
+    auto& reductionParams = this->reductionParameters[0];
+    const auto& profileParams = this->profileParameters[0];
+    auto& parD = para->getParDeviceAsReference(0);
+    auto communicator = vf::parallel::MPICommunicator::getInstance();
+    vf::cuda::CudaGrid grid(parD.numberofthreads, uint(parD.numberOfNodes));
+    maskFluidTemperatureKernel<<<grid.grid, grid.threads, 0, stream>>>(parD.concentration, parD.typeOfGridNode,
+                                                                       profileParams.maskedTemperatureDevice, parD.numberOfNodes);
+    cub::DeviceSegmentedReduce::Sum(reductionParams.temporaryMemory, reductionParams.sizeOfTemporaryMemory,
+                                    profileParams.maskedTemperatureDevice, profileParams.referenceTemperaturesDevice,
+                                    static_cast<int>(reductionParams.numberOfPlanes), profileParams.indicesDevice,
+                                    profileParams.indicesDevice + 1, stream);
+    if (communicator->getNumberOfProcesses() > 1) {
+        cudaMemoryManager->cudaCopyBuoyancyProviderReferenceTemperaturesDtoHAsync(this, 0);
+        cudaStreamSynchronize(stream);
+        std::vector<real> temperatureSums(profileParams.referenceTemperaturesHost,
+                                          profileParams.referenceTemperaturesHost + profileParams.numberOfPlanes);
+        communicator->allReduceSum(temperatureSums);
+        std::copy(temperatureSums.begin(), temperatureSums.end(), profileParams.referenceTemperaturesHost);
+        cudaMemoryManager->cudaCopyBuoyancyProviderReferenceTemperaturesHtoDAsync(this, 0);
+    }
+    meanProfileKernel<<<1, 1, 0, stream>>>(profileParams.referenceTemperaturesDevice,
+                                           reductionParams.numberOfNodesPerPlaneDevice, profileParams.meanProfileDevice,
+                                           profileParams.numberOfPlanes);
+    cudaStreamSynchronize(stream);
+    getLastCudaError("BuoyancyProviderPlanarAverage::computeLevel0Profile failed");
+}
+
 void BuoyancyProviderPlanarAverage::interact(int level, uint /**/)
 {
+    // WiValdi patch P6: level 0 builds the reference profile from its fluid nodes; finer levels interpolate it
+    {
+        auto& parD = para->getParDeviceAsReference(level);
+        auto* stream = para->getStreamManager()->getStream(CudaStreamIndex::BuoyancyProvider, streamIndex);
+        vf::cuda::CudaGrid grid(parD.numberofthreads, uint(parD.numberOfNodes));
+        if (level == 0) {
+            computeLevel0Profile(stream);
+            buoyancyLevel0Kernel<<<grid.grid, grid.threads, 0, stream>>>(
+                profileParameters[0], parD.concentration, parD.localReferenceTemperature,
+                para->getScaledBuoyancyFactor(level), parD.forceZ_SP, parD.numberOfNodes);
+        } else {
+            const auto& coarse = profileParameters[0];
+            buoyancyFineLevelKernel<<<grid.grid, grid.threads, 0, stream>>>(
+                coarse.meanProfileDevice, coarse.planeCoordinatesZDevice, coarse.numberOfPlanes, parD.coordinateZ,
+                parD.concentration, parD.localReferenceTemperature, para->getScaledBuoyancyFactor(level), parD.forceZ_SP,
+                parD.numberOfNodes);
+        }
+        cudaStreamSynchronize(stream);
+        getLastCudaError("BuoyancyProviderPlanarAverage::interact (P6) failed");
+        return;
+    }
+
     auto& reductionParams = this->reductionParameters[level]; // must not be const
     const auto& profileParams = this->profileParameters[level];
     auto& parD = para->getParDeviceAsReference(level);
@@ -227,6 +372,9 @@ void BuoyancyProviderPlanarAverage::interact(int level, uint /**/)
 BuoyancyProviderPlanarAverage::~BuoyancyProviderPlanarAverage()
 {
     for (int level = 0; level <= para->getMaxLevel(); level++) {
+        cudaFree(profileParameters[level].planeCoordinatesZDevice);
+        cudaFree(profileParameters[level].meanProfileDevice);
+        cudaFree(profileParameters[level].maskedTemperatureDevice);
         cudaMemoryManager->cudaFreeBuoyancyProviderProfileParameters(this, level);
         cudaMemoryManager->cudaFreeBuoyancyProviderReductionParameters(this, level);
     }

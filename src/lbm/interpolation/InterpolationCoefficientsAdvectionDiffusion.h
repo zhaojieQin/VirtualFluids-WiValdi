@@ -159,6 +159,15 @@ public:
         const real yoffsq = yoff * yoff;
         const real zoffsq = zoff * zoff;
 
+        //! WiValdi patch P7: the second derivatives were estimated from the differences of the non-equilibrium
+        //! (moment-based) gradients, (phi u - j) * 3 omega. For a nearly inviscid scalar (omega -> 2) these carry the
+        //! odd-even (2 dx) mode of the scalar and fed it back through d000 / d200 at every interface step, which grew
+        //! without bound at the inflow face of a fine grid (smoke 2026-11-12). The interpolation now uses the
+        //! concentrations only (trilinear: no curvature terms).
+        constexpr real dxxConcentration = c0o1;
+        constexpr real dyyConcentration = c0o1;
+        constexpr real dzzConcentration = c0o1;
+#if 0
         const real dxxConcentration = (((momentsPPM.dxConcentration + momentsPMP.dxConcentration) + (momentsPMM.dxConcentration + momentsPPP.dxConcentration)) -
                                        ((momentsMPM.dxConcentration + momentsMMP.dxConcentration) + (momentsMMM.dxConcentration + momentsMPP.dxConcentration))) * c1o4;
         const real dyyConcentration = (((momentsPPM.dyConcentration + momentsMPP.dyConcentration) + (momentsMPM.dyConcentration + momentsPPP.dyConcentration)) -
@@ -167,6 +176,8 @@ public:
                                        ((momentsPMM.dzConcentration + momentsMPM.dzConcentration) + (momentsMMM.dzConcentration + momentsPPM.dzConcentration))) * c1o4;
             
 
+
+#endif
 
         //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
         //!- Calculate coefficients for the polynomial interpolation of the pressure

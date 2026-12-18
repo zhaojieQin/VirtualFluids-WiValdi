@@ -57,7 +57,11 @@ class CudaMemoryManager;
 class Probe : public Sampler
 {
 public:
-    enum class Statistic { Instantaneous, Means, Variances };
+    //! SubgridScale (WiValdi patch P5): time means (and, if Instantaneous is enabled, instantaneous values) of the SGS
+    //! stress tensor tau_ij = -2 nu_t S_ij (xx, xy, xz, yy, yz, zz), nu_t and, if sampleScalar, the SGS scalar flux
+    //! -kappa_t dphi/dx_i and kappa_t. Requires a turbulence model (useTurbulentViscosity).
+    //! SubgridScaleInstantaneous is used internally for output only.
+    enum class Statistic { Instantaneous, Means, Variances, Covariances, SubgridScale, SubgridScaleInstantaneous };
     Probe(std::shared_ptr<Parameter> para, std::shared_ptr<CudaMemoryManager> cudaMemoryManager, const std::string& outputPath,
           const std::string& probeName, uint tStartSampling, uint tBetweenSamples, uint tStartWritingOutput, uint tBetweenWriting,
           bool outputTimeSeries, bool sampleEveryTimestep, bool sampleScalar = false);
@@ -73,6 +77,7 @@ public:
         addStatistic(Statistic::Instantaneous);
         addStatistic(Statistic::Means);
         addStatistic(Statistic::Variances);
+        addStatistic(Statistic::Covariances);
     }
 
     void setFileNameToNOut()
@@ -130,7 +135,8 @@ protected:
     SPtr<Parameter> para;
     SPtr<CudaMemoryManager> cudaMemoryManager;
     std::vector<LevelData> levelDatas;
-    bool enableComputationInstantaneous {}, enableComputationMeans {}, enableComputationVariances {};
+    bool enableComputationInstantaneous {}, enableComputationMeans {}, enableComputationVariances {},
+        enableComputationCovariances {}, enableComputationSubgridScale {};
     const bool sampleScalar;
     //! flag initiating time series output.
     const bool outputTimeSeries, sampleEveryTimestep;
@@ -158,14 +164,23 @@ struct Probe::PostProcessingVariable
 
 struct Probe::ProbeData
 {
-    real *instantaneous, *means, *variances;
-    bool computeInstantaneous, computeMeans, computeVariances, sampleScalar;
-    uint numberOfPoints, numberOfQuantities, numberOfTimesteps;
-    uint* indices;
-    __device__ __host__ ProbeData(bool computeInstantaneous, bool computeMeans, bool computeVariance, bool sampleScalar,
-                                  uint numberOfPoints, uint numberOfQuantities, uint numberOfTimesteps)
+    real *instantaneous {}, *means {}, *variances {};
+    //! velocity covariances vx'vy', vx'vz', vy'vz' (+ vx'phi', vy'phi', vz'phi' if sampleScalar); Cao local patch
+    real* covariances {};
+    //! SGS statistics (WiValdi patch P5): means / instantaneous [point, timestep, quantity], work = 9 per-point
+    //! scratch arrays for calculateSubGridScaleFluxesCompressible (device only)
+    real *subgridScaleMeans {}, *subgridScaleInstantaneous {}, *subgridScaleWork {};
+    bool computeInstantaneous, computeMeans, computeVariances, computeCovariances, sampleScalar;
+    bool computeSubgridScale {};
+    uint numberOfPoints, numberOfQuantities, numberOfCovariances, numberOfTimesteps;
+    uint numberOfSubgridScaleQuantities {};
+    uint* indices {};
+    __device__ __host__ ProbeData(bool computeInstantaneous, bool computeMeans, bool computeVariance,
+                                  bool computeCovariance, bool sampleScalar, uint numberOfPoints, uint numberOfQuantities,
+                                  uint numberOfTimesteps)
         : computeInstantaneous(computeInstantaneous), computeMeans(computeMeans), computeVariances(computeVariance),
-          sampleScalar(sampleScalar), numberOfPoints(numberOfPoints), numberOfQuantities(numberOfQuantities),
+          computeCovariances(computeCovariance), sampleScalar(sampleScalar), numberOfPoints(numberOfPoints),
+          numberOfQuantities(numberOfQuantities), numberOfCovariances(sampleScalar ? 6 : 3),
           numberOfTimesteps(numberOfTimesteps)
     {
     }

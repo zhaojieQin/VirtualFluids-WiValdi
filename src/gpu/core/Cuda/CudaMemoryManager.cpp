@@ -2606,6 +2606,30 @@ void CudaMemoryManager::cudaAllocProbeData(Probe* probe, int level)
         checkCudaErrors( cudaMalloc((void**) &probeDataD->variances, sizeData) );
         totalSize += sizeData;
     }
+    if(probeDataH->computeCovariances)
+    {
+        const size_t sizeCov = sizeof(real)*probeDataH->numberOfPoints*probeDataH->numberOfTimesteps*probeDataH->numberOfCovariances;
+        checkCudaErrors( cudaMallocHost((void**) &probeDataH->covariances, sizeCov) );
+        checkCudaErrors( cudaMalloc((void**) &probeDataD->covariances, sizeCov) );
+        totalSize += sizeCov;
+    }
+    if(probeDataH->computeSubgridScale)   // WiValdi patch P5
+    {
+        const size_t sizeSGS = sizeof(real)*probeDataH->numberOfPoints*probeDataH->numberOfTimesteps*probeDataH->numberOfSubgridScaleQuantities;
+        const size_t sizeWork = sizeof(real)*probeDataH->numberOfPoints*9;
+        checkCudaErrors( cudaMallocHost((void**) &probeDataH->subgridScaleMeans, sizeSGS) );
+        checkCudaErrors( cudaMalloc((void**) &probeDataD->subgridScaleMeans, sizeSGS) );
+        totalSize += sizeSGS;
+        if(probeDataH->computeInstantaneous)
+        {
+            checkCudaErrors( cudaMallocHost((void**) &probeDataH->subgridScaleInstantaneous, sizeSGS) );
+            checkCudaErrors( cudaMalloc((void**) &probeDataD->subgridScaleInstantaneous, sizeSGS) );
+            totalSize += sizeSGS;
+        }
+        checkCudaErrors( cudaMalloc((void**) &probeDataD->subgridScaleWork, sizeWork) );
+        checkCudaErrors( cudaMemset(probeDataD->subgridScaleWork, 0, sizeWork) );
+        totalSize += sizeWork;
+    }
 
     setMemsizeGPU(static_cast<double>(totalSize), false);
 }
@@ -2631,6 +2655,18 @@ void CudaMemoryManager::cudaCopyProbeDataHtoD(Probe* probe, int level)
     {
         checkCudaErrors( cudaMemcpy(probeDataD->variances, probeDataH->variances, sizeData, cudaMemcpyHostToDevice) );
     }
+    if(probeDataH->computeCovariances)
+    {
+        const size_t sizeCov = sizeof(real)*probeDataH->numberOfPoints*probeDataH->numberOfTimesteps*probeDataH->numberOfCovariances;
+        checkCudaErrors( cudaMemcpy(probeDataD->covariances, probeDataH->covariances, sizeCov, cudaMemcpyHostToDevice) );
+    }
+    if(probeDataH->computeSubgridScale)
+    {
+        const size_t sizeSGS = sizeof(real)*probeDataH->numberOfPoints*probeDataH->numberOfTimesteps*probeDataH->numberOfSubgridScaleQuantities;
+        checkCudaErrors( cudaMemcpy(probeDataD->subgridScaleMeans, probeDataH->subgridScaleMeans, sizeSGS, cudaMemcpyHostToDevice) );
+        if(probeDataH->computeInstantaneous)
+            checkCudaErrors( cudaMemcpy(probeDataD->subgridScaleInstantaneous, probeDataH->subgridScaleInstantaneous, sizeSGS, cudaMemcpyHostToDevice) );
+    }
 }
 
 void CudaMemoryManager::cudaCopyProbeDataDtoH(Probe* probe, int level)
@@ -2649,6 +2685,18 @@ void CudaMemoryManager::cudaCopyProbeDataDtoH(Probe* probe, int level)
     if(probeDataH->computeVariances)
     {
         checkCudaErrors( cudaMemcpy(probeDataH->variances, probeDataD->variances, sizeData, cudaMemcpyDeviceToHost) );
+    }
+    if(probeDataH->computeCovariances)
+    {
+        const size_t sizeCov = sizeof(real)*probeDataH->numberOfPoints*probeDataH->numberOfTimesteps*probeDataH->numberOfCovariances;
+        checkCudaErrors( cudaMemcpy(probeDataH->covariances, probeDataD->covariances, sizeCov, cudaMemcpyDeviceToHost) );
+    }
+    if(probeDataH->computeSubgridScale)
+    {
+        const size_t sizeSGS = sizeof(real)*probeDataH->numberOfPoints*probeDataH->numberOfTimesteps*probeDataH->numberOfSubgridScaleQuantities;
+        checkCudaErrors( cudaMemcpy(probeDataH->subgridScaleMeans, probeDataD->subgridScaleMeans, sizeSGS, cudaMemcpyDeviceToHost) );
+        if(probeDataH->computeInstantaneous)
+            checkCudaErrors( cudaMemcpy(probeDataH->subgridScaleInstantaneous, probeDataD->subgridScaleInstantaneous, sizeSGS, cudaMemcpyDeviceToHost) );
     }
 }
 
@@ -2673,6 +2721,22 @@ void CudaMemoryManager::cudaFreeProbeData(Probe* probe, int level)
     {
         checkCudaErrors( cudaFreeHost(probeDataH->variances) );
         checkCudaErrors( cudaFree(probeDataD->variances) );
+    }
+    if(probeDataH->computeCovariances)
+    {
+        checkCudaErrors( cudaFreeHost(probeDataH->covariances) );
+        checkCudaErrors( cudaFree(probeDataD->covariances) );
+    }
+    if(probeDataH->computeSubgridScale)
+    {
+        checkCudaErrors( cudaFreeHost(probeDataH->subgridScaleMeans) );
+        checkCudaErrors( cudaFree(probeDataD->subgridScaleMeans) );
+        if(probeDataH->computeInstantaneous)
+        {
+            checkCudaErrors( cudaFreeHost(probeDataH->subgridScaleInstantaneous) );
+            checkCudaErrors( cudaFree(probeDataD->subgridScaleInstantaneous) );
+        }
+        checkCudaErrors( cudaFree(probeDataD->subgridScaleWork) );
     }
 }
 

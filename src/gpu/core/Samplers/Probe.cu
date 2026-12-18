@@ -55,6 +55,7 @@
 #include "gpu/core/DataStructureInitializer/GridProvider.h"
 #include "gpu/core/Output/FilePartCalculator.h"
 #include "gpu/core/Parameter/Parameter.h"
+#include "gpu/core/PostProcessor/MacroscopicQuantities.cuh"
 #include "gpu/core/Utilities/GeometryUtils.h"
 #include "gpu/cuda_helper/CudaGrid.h"
 #include "gpu/cuda_helper/CudaIndexCalculation.h"
@@ -134,6 +135,12 @@ real* getStatisticArray(Probe::ProbeData probeData, Probe::Statistic statistic)
             return probeData.means;
         case Probe::Statistic::Variances:
             return probeData.variances;
+        case Probe::Statistic::Covariances:
+            return probeData.covariances;
+        case Probe::Statistic::SubgridScale:
+            return probeData.subgridScaleMeans;
+        case Probe::Statistic::SubgridScaleInstantaneous:
+            return probeData.subgridScaleInstantaneous;
         default:
             throw std::runtime_error("getStatisticArray: Statistic unavailable!");
     }
@@ -200,6 +207,24 @@ __global__ void calculateQuantitiesKernel(uint numberOfAveragedValues, Probe::Gr
     const real invCount = c1o1 / real(numberOfAveragedValues + 1);
     const real nPoints = probeData.numberOfPoints;
 
+    //! Cao local patch: covariances need the old means (before this sample) of all quantities
+    const bool doCovariances = probeData.computeCovariances && probeData.computeMeans && numberOfAveragedValues > 0;
+    const uint nScalarQuantities = probeData.sampleScalar ? 4 : 3;   // vx, vy, vz (, phi)
+    const uint scalarQuantityIndex = 4;
+    real meanOld[4] {};
+    real value[4] {};
+    if (doCovariances) {
+        value[0] = gridParams.velocityX[gridNodeIndex];
+        value[1] = gridParams.velocityY[gridNodeIndex];
+        value[2] = gridParams.velocityZ[gridNodeIndex];
+        if (probeData.sampleScalar)
+            value[3] = gridParams.scalar[gridNodeIndex];
+        for (uint q = 0; q < nScalarQuantities; q++) {
+            const uint iq = q < 3 ? q : scalarQuantityIndex;
+            meanOld[q] = probeData.means[calcArrayIndex(nodeIndex, nPoints, lastTimestep, probeData.numberOfTimesteps, iq)];
+        }
+    }
+
     computeStatistics(numberOfAveragedValues, currentTimestep, lastTimestep, nPoints, nodeIndex,
                       probeData.computeInstantaneous, probeData.computeMeans, probeData.computeVariances, 0,
                       gridParams.velocityX[gridNodeIndex], probeData, invCount);
@@ -216,6 +241,56 @@ __global__ void calculateQuantitiesKernel(uint numberOfAveragedValues, Probe::Gr
         computeStatistics(numberOfAveragedValues, currentTimestep, lastTimestep, nPoints, nodeIndex,
                           probeData.computeInstantaneous, probeData.computeMeans, probeData.computeVariances, 4,
                           gridParams.scalar[gridNodeIndex], probeData, invCount);
+
+    if (doCovariances) {
+        real meanNew[4] {};
+        for (uint q = 0; q < nScalarQuantities; q++) {
+            const uint iq = q < 3 ? q : scalarQuantityIndex;
+            meanNew[q] = probeData.means[calcArrayIndex(nodeIndex, nPoints, currentTimestep, probeData.numberOfTimesteps, iq)];
+        }
+        //! pairs (a, b): vx vy, vx vz, vy vz, vx phi, vy phi, vz phi
+        const uint pairA[6] = { 0, 0, 1, 0, 1, 2 };
+        const uint pairB[6] = { 1, 2, 2, 3, 3, 3 };
+        for (uint c = 0; c < probeData.numberOfCovariances; c++) {
+            const uint a = pairA[c], b = pairB[c];
+            const uint iOld = calcArrayIndex(nodeIndex, nPoints, lastTimestep, probeData.numberOfTimesteps, c);
+            const uint iNew = calcArrayIndex(nodeIndex, nPoints, currentTimestep, probeData.numberOfTimesteps, c);
+            const real covOld = probeData.covariances[iOld];
+            probeData.covariances[iNew] =
+                (numberOfAveragedValues * covOld + (value[a] - meanOld[a]) * (value[b] - meanNew[b])) * invCount;
+        }
+    }
+}
+
+//! WiValdi patch P5: accumulate the SGS quantities computed by calculateSubGridScaleFluxesCompressible (stored per probe
+//! point in work[q * nPoints + i], q = xx, xy, xz, yy, yz, zz, phix, phiy, phiz) plus nu_t and kappa_t.
+//! Quantity order in the statistic arrays: xx, xy, xz, yy, yz, zz, nu_t [, phix, phiy, phiz, kappa_t].
+__global__ void accumulateSubgridScaleKernel(uint numberOfAveragedValues, Probe::ProbeData probeData,
+                                             const real* turbulentViscosity, const real* turbulentDiffusivity,
+                                             uint currentTimestep, uint lastTimestep)
+{
+    const uint nodeIndex = vf::cuda::get1DIndexFrom2DBlock();
+    const uint nPoints = probeData.numberOfPoints;
+    if (nodeIndex >= nPoints)
+        return;
+    const uint gridNodeIndex = probeData.indices[nodeIndex];
+    const real invCount = c1o1 / real(numberOfAveragedValues + 1);
+    real value[11];
+    for (uint q = 0; q < 6; q++)
+        value[q] = probeData.subgridScaleWork[q * nPoints + nodeIndex];
+    value[6] = turbulentViscosity[gridNodeIndex];
+    if (probeData.sampleScalar) {
+        for (uint q = 0; q < 3; q++)
+            value[7 + q] = probeData.subgridScaleWork[(6 + q) * nPoints + nodeIndex];
+        value[10] = turbulentDiffusivity[gridNodeIndex];
+    }
+    for (uint q = 0; q < probeData.numberOfSubgridScaleQuantities; q++) {
+        const uint iNew = calcArrayIndex(nodeIndex, nPoints, currentTimestep, probeData.numberOfTimesteps, q);
+        const uint iOld = calcArrayIndex(nodeIndex, nPoints, lastTimestep, probeData.numberOfTimesteps, q);
+        if (probeData.computeInstantaneous)
+            probeData.subgridScaleInstantaneous[iNew] = value[q];
+        probeData.subgridScaleMeans[iNew] = computeMean(probeData.subgridScaleMeans[iOld], value[q], invCount);
+    }
 }
 
 std::vector<Probe::PostProcessingVariable> Probe::getPostProcessingVariables(Statistic statistic, int level) const
@@ -223,6 +298,7 @@ std::vector<Probe::PostProcessingVariable> Probe::getPostProcessingVariables(Sta
     const real velocityRatio = para->getScaledVelocityRatio(level);
     const real stressRatio = para->getScaledStressRatio(level);
     const real densityRatio = para->getScaledDensityRatio(level);
+    const real viscosityRatio = para->getScaledViscosityRatio(level);
     std::vector<PostProcessingVariable> postProcessingVariables;
     switch (statistic) {
         case Statistic::Instantaneous:
@@ -249,6 +325,29 @@ std::vector<Probe::PostProcessingVariable> Probe::getPostProcessingVariables(Sta
             if (sampleScalar)
                 postProcessingVariables.emplace_back("phi_var", c1o1);
             break;
+        case Statistic::Covariances:
+            postProcessingVariables.emplace_back("vxvy_cov", stressRatio);
+            postProcessingVariables.emplace_back("vxvz_cov", stressRatio);
+            postProcessingVariables.emplace_back("vyvz_cov", stressRatio);
+            if (sampleScalar) {
+                postProcessingVariables.emplace_back("vxphi_cov", velocityRatio);
+                postProcessingVariables.emplace_back("vyphi_cov", velocityRatio);
+                postProcessingVariables.emplace_back("vzphi_cov", velocityRatio);
+            }
+            break;
+        case Statistic::SubgridScale:
+        case Statistic::SubgridScaleInstantaneous: {
+            const std::string sfx = statistic == Statistic::SubgridScale ? "_mean" : "";
+            for (const char* n : { "sgs_xx", "sgs_xy", "sgs_xz", "sgs_yy", "sgs_yz", "sgs_zz" })
+                postProcessingVariables.emplace_back(std::string(n) + sfx, stressRatio);
+            postProcessingVariables.emplace_back("nu_t" + sfx, viscosityRatio);
+            if (sampleScalar) {
+                for (const char* n : { "sgs_phix", "sgs_phiy", "sgs_phiz" })
+                    postProcessingVariables.emplace_back(std::string(n) + sfx, velocityRatio);
+                postProcessingVariables.emplace_back("kappa_t" + sfx, viscosityRatio);
+            }
+            break;
+        }
 
         default:
             throw std::runtime_error("Probe::getPostProcessingVariables: Statistic unavailable!");
@@ -272,11 +371,24 @@ std::vector<Probe::PostProcessingVariable> Probe::getAllPostProcessingVariables(
         for (const auto& p : getPostProcessingVariables(Statistic::Variances, level))
             postProcessingVariables.push_back(p);
     }
+    if (enableComputationCovariances) {
+        for (const auto& p : getPostProcessingVariables(Statistic::Covariances, level))
+            postProcessingVariables.push_back(p);
+    }
+    if (enableComputationSubgridScale) {
+        if (enableComputationInstantaneous)
+            for (const auto& p : getPostProcessingVariables(Statistic::SubgridScaleInstantaneous, level))
+                postProcessingVariables.push_back(p);
+        for (const auto& p : getPostProcessingVariables(Statistic::SubgridScale, level))
+            postProcessingVariables.push_back(p);
+    }
     return postProcessingVariables;
 }
 
 void Probe::init()
 {
+    if (enableComputationSubgridScale && !para->getUseTurbulentViscosity())
+        throw std::runtime_error("Probe: Statistic SubgridScale requires a turbulence model (useTurbulentViscosity)");
     for (int level = 0; level <= para->getMaxLevel(); level++) {
         this->addLevelData(level);
 
@@ -335,8 +447,12 @@ void Probe::addLevelData(int level)
 
     const uint numberOfQuantities = static_cast<uint>(getPostProcessingVariables(Statistic::Instantaneous, 0).size());
 
-    ProbeData probeData(enableComputationInstantaneous, enableComputationMeans, enableComputationVariances, sampleScalar,
-                        static_cast<uint>(indices.size()), numberOfQuantities, getNumberOfTimestepsInTimeseries(level));
+    ProbeData probeData(enableComputationInstantaneous, enableComputationMeans, enableComputationVariances,
+                        enableComputationCovariances, sampleScalar, static_cast<uint>(indices.size()), numberOfQuantities,
+                        getNumberOfTimestepsInTimeseries(level));
+
+    probeData.computeSubgridScale = enableComputationSubgridScale;
+    probeData.numberOfSubgridScaleQuantities = sampleScalar ? 11 : 7;
 
     const uint sizeData = probeData.numberOfPoints * probeData.numberOfTimesteps * numberOfQuantities;
 
@@ -352,6 +468,15 @@ void Probe::addLevelData(int level)
         std::fill_n(levelDatas[level].probeDataH.means, sizeData, c0o1);
     if (enableComputationVariances)
         std::fill_n(levelDatas[level].probeDataH.variances, sizeData, c0o1);
+    if (enableComputationCovariances)
+        std::fill_n(levelDatas[level].probeDataH.covariances,
+                    probeData.numberOfPoints * probeData.numberOfTimesteps * probeData.numberOfCovariances, c0o1);
+    if (enableComputationSubgridScale) {
+        const uint sizeSGS = probeData.numberOfPoints * probeData.numberOfTimesteps * probeData.numberOfSubgridScaleQuantities;
+        std::fill_n(levelDatas[level].probeDataH.subgridScaleMeans, sizeSGS, c0o1);
+        if (enableComputationInstantaneous)
+            std::fill_n(levelDatas[level].probeDataH.subgridScaleInstantaneous, sizeSGS, c0o1);
+    }
 
     cudaMemoryManager->cudaCopyProbeDataHtoD(this, level);
     VF_LOG_INFO("Probe {} found {} points on level {}", probeName, indices.size(), level);
@@ -384,6 +509,25 @@ void Probe::sample(int level, uint t)
     const vf::cuda::CudaGrid grid(para->getParD(level)->numberofthreads, levelData->probeDataD.numberOfPoints);
 
     if ((t > this->tStartSampling) && averageThisTimestep) {
+        if (enableComputationSubgridScale) {
+            auto parD = para->getParD(level);
+            const uint n = levelData->probeDataD.numberOfPoints;
+            real* w = levelData->probeDataD.subgridScaleWork;
+            calculateSubGridScaleFluxesCompressible(
+                levelData->probeDataD.indices, n, w, w + n, w + 2 * n, w + 3 * n, w + 4 * n, w + 5 * n, w + 6 * n,
+                w + 7 * n, w + 8 * n, parD->typeOfGridNode, parD->velocityX, parD->velocityY, parD->velocityZ,
+                parD->concentration, parD->turbulentViscosity, parD->turbulentDiffusivity, parD->neighborX,
+                parD->neighborY, parD->neighborZ, parD->numberOfNodes, parD->distributions.f[0],
+                sampleScalar ? parD->distributionsAD.f[0] : nullptr, parD->omega,
+                sampleScalar ? parD->omegaDiffusivity : c0o1, parD->numberofthreads, parD->isEvenTimestep, sampleScalar);
+            const uint cur = outputTimeSeries ? levelData->timeseriesParams.currentTimestep : 0;
+            const uint last = outputTimeSeries ? calcOldTimestep(levelData->timeseriesParams.currentTimestep,
+                                                                 levelData->timeseriesParams.lastTimestepInOldTimeseries)
+                                               : 0;
+            accumulateSubgridScaleKernel<<<grid.grid, grid.threads>>>(levelData->numberOfAveragedValues,
+                                                                      levelData->probeDataD, parD->turbulentViscosity,
+                                                                      parD->turbulentDiffusivity, cur, last);
+        }
         if (outputTimeSeries) {
             const uint lastTimestep = calcOldTimestep(levelData->timeseriesParams.currentTimestep,
                                                       levelData->timeseriesParams.lastTimestepInOldTimeseries);
@@ -432,6 +576,14 @@ void Probe::addStatistic(Statistic variable)
             break;
         case Statistic::Variances:
             enableComputationVariances = true;
+            enableComputationMeans = true;
+            break;
+        case Statistic::Covariances:
+            enableComputationCovariances = true;
+            enableComputationMeans = true;
+            break;
+        case Statistic::SubgridScale:
+            enableComputationSubgridScale = true;
             enableComputationMeans = true;
             break;
         default:
@@ -514,6 +666,13 @@ void Probe::writeGridFile(int level, int t, uint part)
         appendStatisticToNodeData(Statistic::Means, startpos, endpos, 0, level, nodedata);
     if (enableComputationVariances)
         appendStatisticToNodeData(Statistic::Variances, startpos, endpos, 0, level, nodedata);
+    if (enableComputationCovariances)
+        appendStatisticToNodeData(Statistic::Covariances, startpos, endpos, 0, level, nodedata);
+    if (enableComputationSubgridScale) {
+        if (enableComputationInstantaneous)
+            appendStatisticToNodeData(Statistic::SubgridScaleInstantaneous, startpos, endpos, 0, level, nodedata);
+        appendStatisticToNodeData(Statistic::SubgridScale, startpos, endpos, 0, level, nodedata);
+    }
     std::string fullName = getWriter()->writeNodesWithNodeData(fname, nodes, nodedatanames, nodedata);
     this->fileNamesForCollectionFile.push_back(fullName.substr(fullName.find_last_of('/') + 1));
 }
@@ -545,6 +704,13 @@ std::vector<real> Probe::getTimestepData(real time, int timestep, int level)
         appendStatisticToTimestepData(timestep, timestepData, Statistic::Means, level);
     if (enableComputationVariances)
         appendStatisticToTimestepData(timestep, timestepData, Statistic::Variances, level);
+    if (enableComputationCovariances)
+        appendStatisticToTimestepData(timestep, timestepData, Statistic::Covariances, level);
+    if (enableComputationSubgridScale) {
+        if (enableComputationInstantaneous)
+            appendStatisticToTimestepData(timestep, timestepData, Statistic::SubgridScaleInstantaneous, level);
+        appendStatisticToTimestepData(timestep, timestepData, Statistic::SubgridScale, level);
+    }
     return timestepData;
 }
 

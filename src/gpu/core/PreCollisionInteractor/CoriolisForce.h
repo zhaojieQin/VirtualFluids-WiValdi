@@ -63,13 +63,24 @@ public:
         para->setAllNodesAllFeatures(true);
     }
 
+    //! Change the geostrophic wind (SI units, m/s) during the run, e.g. by a wind-angle controller that rotates G so
+    //! that the hub-height wind stays aligned with x (Cao campaign, 2026-11-10). Takes effect at the next interact().
+    void setGeostrophicWind(real windX, real windY)
+    {
+        geostrophicWindX = windX;
+        geostrophicWindY = windY;
+    }
+    real getGeostrophicWindX() const { return geostrophicWindX; }
+    real getGeostrophicWindY() const { return geostrophicWindY; }
+
     void init() override {};
     void interact(int level, uint t) override;
     void getTaggedFluidNodes(GridProvider* /**/) override {};
     ~CoriolisForce() override = default;
 
 private:
-    const real geostrophicWindX, geostrophicWindY, coriolisParameter;
+    real geostrophicWindX, geostrophicWindY;
+    const real coriolisParameter;
 };
 
 }

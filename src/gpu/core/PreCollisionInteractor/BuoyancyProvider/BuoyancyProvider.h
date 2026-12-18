@@ -46,6 +46,8 @@
 #include "gpu/core/Parameter/Parameter.h"
 #include "gpu/core/PreCollisionInteractor/PreCollisionInteractor.h"
 
+struct CUstream_st;   // cudaStream_t (WiValdi patch P6)
+
 namespace vf::gpu {
 
 class GridProvider;
@@ -92,6 +94,10 @@ public:
         uint numberOfPlanes;
         real *referenceTemperaturesHost = nullptr, *referenceTemperaturesDevice = nullptr;
         uint *indicesHost = nullptr, *indicesDevice = nullptr;
+        //! WiValdi patch P6 (multi-level grids): z of each plane, mean profile (sum / number of fluid nodes, gaps
+        //! filled) and the temperature masked to fluid nodes (input of the segmented reduction). Only level 0 builds
+        //! the profile; finer levels interpolate the level-0 profile in z.
+        real *planeCoordinatesZDevice = nullptr, *meanProfileDevice = nullptr, *maskedTemperatureDevice = nullptr;
         ProfileParameters(uint numberOfPlanes) : numberOfPlanes(numberOfPlanes)
         {
         }
@@ -118,6 +124,7 @@ public:
     }
 
 private:
+    void computeLevel0Profile(CUstream_st* stream);   // WiValdi patch P6
     uint numberOfInitialReferenceValues;
     int streamIndex;
     std::vector<ProfileParameters> profileParameters;

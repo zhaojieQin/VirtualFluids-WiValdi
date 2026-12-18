@@ -279,12 +279,19 @@ __global__ void calculateSubGridScaleFluxesCompressible_device(
     const uint k000 = indices[nodeIndex];
 
     if (!isValidFluidNode(geoD[k000])) {
-        vxvx[k000] = c0o1;
-        vxvy[k000] = c0o1;
-        vxvz[k000] = c0o1;
-        vyvy[k000] = c0o1;
-        vyvz[k000] = c0o1;
-        vzvz[k000] = c0o1;
+        //! WiValdi patch P5: results are stored per index (nodeIndex), not per grid node (k000 is out of range for
+        //! index-sized arrays)
+        vxvx[nodeIndex] = c0o1;
+        vxvy[nodeIndex] = c0o1;
+        vxvz[nodeIndex] = c0o1;
+        vyvy[nodeIndex] = c0o1;
+        vyvz[nodeIndex] = c0o1;
+        vzvz[nodeIndex] = c0o1;
+        if (computeSubGridScaleFluxesScalar) {
+            phix[nodeIndex] = c0o1;
+            phiy[nodeIndex] = c0o1;
+            phiz[nodeIndex] = c0o1;
+        }
         return;
     }
 
@@ -362,12 +369,15 @@ __global__ void calculateSubGridScaleFluxesCompressible_device(
     const real dyuy = dxux + omegaTurbulent * c3o2 * mxxMyy;
     const real dzuz = dxux + omegaTurbulent * c3o2 * mxxMzz;
 
-    vxvx[nodeIndex] = -turbulenceViscosityOverDensity * dxux;
+    //! tau_ij = -2 nu_t S_ij. dxux, dyuy, dzuz are du/dx, dv/dy, dw/dz (= S_ii), Dxy etc. are du/dy + dv/dx (= 2 S_xy).
+    //! WiValdi patch P5: the diagonal terms were missing the factor 2 (verified against finite differences on a probe
+    //! plane, 2026-11-11: slope of tau_yy vs -nu_t dv/dy was 1.1 instead of 2).
+    vxvx[nodeIndex] = -c2o1 * turbulenceViscosityOverDensity * dxux;
     vxvy[nodeIndex] = -turbulenceViscosityOverDensity * Dxy;
     vxvz[nodeIndex] = -turbulenceViscosityOverDensity * Dxz;
-    vyvy[nodeIndex] = -turbulenceViscosityOverDensity * dyuy;
+    vyvy[nodeIndex] = -c2o1 * turbulenceViscosityOverDensity * dyuy;
     vyvz[nodeIndex] = -turbulenceViscosityOverDensity * Dyz;
-    vzvz[nodeIndex] = -turbulenceViscosityOverDensity * dzuz;
+    vzvz[nodeIndex] = -c2o1 * turbulenceViscosityOverDensity * dzuz;
 
     if (!computeSubGridScaleFluxesScalar)
         return;
@@ -378,9 +388,12 @@ __global__ void calculateSubGridScaleFluxesCompressible_device(
     const real scalar = scalars[k000];
     const real turbulenceDiffusivity = turbulenceDiffusivities[k000];
     const real omegaDiffusiveTurbulent = vf::lbm::calculateOmegaWithTurbulentViscosity(omegaDiffusivity, turbulenceDiffusivity);
-    phix[nodeIndex] = -turbulenceDiffusivity * c3o1 * omegaDiffusiveTurbulent * (vf::lbm::getIncompressibleVelocityX1(population) - scalar * velocityX);
-    phiy[nodeIndex] = -turbulenceDiffusivity * c3o1 * omegaDiffusiveTurbulent * (vf::lbm::getIncompressibleVelocityX2(population) - scalar * velocityY);
-    phiz[nodeIndex] = -turbulenceDiffusivity * c3o1 * omegaDiffusiveTurbulent * (vf::lbm::getIncompressibleVelocityX3(population) - scalar * velocityZ);
+    //! SGS scalar flux -kappa_t dphi/dx_i. The non-equilibrium first moment j - phi u = -(1 / (3 omega)) dphi/dx_i, hence
+    //! dphi/dx_i = -3 omega (j - phi u). WiValdi patch P5: the sign was inverted (output was +kappa_t dphi/dx_i; verified
+    //! against finite differences on a probe plane, 2026-11-11: slope -1.2 before the fix).
+    phix[nodeIndex] = turbulenceDiffusivity * c3o1 * omegaDiffusiveTurbulent * (vf::lbm::getIncompressibleVelocityX1(population) - scalar * velocityX);
+    phiy[nodeIndex] = turbulenceDiffusivity * c3o1 * omegaDiffusiveTurbulent * (vf::lbm::getIncompressibleVelocityX2(population) - scalar * velocityY);
+    phiz[nodeIndex] = turbulenceDiffusivity * c3o1 * omegaDiffusiveTurbulent * (vf::lbm::getIncompressibleVelocityX3(population) - scalar * velocityZ);
 }
 
 __global__ void calculateMean_device(
